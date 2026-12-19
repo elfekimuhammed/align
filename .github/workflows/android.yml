@@ -1,8 +1,6 @@
 name: Android APK
 
-# Builds the APK on every push to main (and on demand), signs it with the
-# release key kept in repository secrets, uploads it as a workflow artifact
-# and publishes it to the "latest" release for a stable download link.
+# A push covers merge commits, squash merges and rebases.
 on:
   push:
     branches: [main]
@@ -10,10 +8,6 @@ on:
 
 permissions:
   contents: write
-
-concurrency:
-  group: android-apk
-  cancel-in-progress: true
 
 jobs:
   apk:
@@ -38,23 +32,35 @@ jobs:
 
       - run: npm ci
 
-      - name: Restore the release signing key
+      - name: Select signing mode
+        id: signing
         env:
           KEYSTORE: ${{ secrets.ALIGN_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ALIGN_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE" ]; then
-            echo "::error::Add the ALIGN_KEYSTORE_BASE64 and ALIGN_KEY_PASSWORD repository secrets so every APK is signed with the same key."
+          if [[ -n "$KEYSTORE" && -n "$PASSWORD" ]]; then
+            umask 077
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/align-release.p12"
+            echo "ALIGN_KEY=$RUNNER_TEMP/align-release.p12" >> "$GITHUB_ENV"
+          elif [[ -z "$KEYSTORE" && -z "$PASSWORD" ]]; then
+            echo "::warning::Signing secrets unavailable. Building a separate preview app with a temporary certificate."
+            echo "preview=true" >> "$GITHUB_OUTPUT"
+            sed -i -e 's/package="com.elfekimuhammed.align"/package="com.elfekimuhammed.align.preview"/' \
+              -e 's/android:name="\./android:name="com.elfekimuhammed.align./g' \
+              -e 's/android:label="ALIGN"/android:label="ALIGN Preview"/' android/AndroidManifest.xml
+            grep -q 'package="com.elfekimuhammed.align.preview"' android/AndroidManifest.xml
+          else
+            echo "::error::Both signing secrets must be set together."
             exit 1
           fi
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/align-release.p12"
 
       - name: Build and sign
         env:
-          ALIGN_KEY: ${{ runner.temp }}/align-release.p12
           ALIGN_KEY_PASS: ${{ secrets.ALIGN_KEY_PASSWORD }}
         run: |
           export ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
           export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          sed -i -E "s/android:versionCode=\"[0-9]+\"/android:versionCode=\"$((100 + GITHUB_RUN_NUMBER))\"/" android/AndroidManifest.xml
           android/build.sh
           "$BUILD_TOOLS/apksigner" verify --print-certs dist/ALIGN.apk | grep -i "SHA-256"
 
@@ -64,12 +70,24 @@ jobs:
           path: dist/ALIGN.apk
           if-no-files-found: error
 
-      - name: Publish to the "latest" release
+      - name: Publish the newest main build
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          PREVIEW: ${{ steps.signing.outputs.preview }}
         run: |
-          gh release view latest >/dev/null 2>&1 || \
-            gh release create latest --title "ALIGN (latest build)" --notes "Built automatically from main."
-          gh release upload latest dist/ALIGN.apk --clobber
-          gh release edit latest --notes "Built automatically from main at ${GITHUB_SHA::7}."
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer merge is on main. This APK is available in the run artifacts."
+            exit 0
+          fi
+          tag=latest
+          title="ALIGN (latest build)"
+          notes="Signed Android build from main at $GITHUB_SHA."
+          if [[ "$PREVIEW" == true ]]; then
+            tag=preview
+            title="ALIGN Preview"
+            notes="Separate test installation from $GITHUB_SHA. Temporarily signed. Export preview data before replacing an earlier preview. The regular ALIGN app is unaffected."
+          fi
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --latest=false
+          gh release upload "$tag" dist/ALIGN.apk --clobber
+          gh release edit "$tag" --notes "$notes"

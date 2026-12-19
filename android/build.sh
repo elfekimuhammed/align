@@ -20,6 +20,7 @@ fi
 # Sign with ALIGN_KEY (a PKCS12 keystore) and ALIGN_KEY_PASS. Without them a
 # throwaway test key is made, and that APK will not update an installed one.
 key="${ALIGN_KEY:-$PWD/android/test.p12}"
+if [[ -n "${ALIGN_KEY:-}" && ! -s "$key" ]]; then echo "Missing signing key" >&2; exit 1; fi
 pass="${ALIGN_KEY_PASS:-android}"
 if [[ ! -f "$key" ]]; then
  keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias align -storepass "$pass" -keypass "$pass" -dname "CN=ALIGN Test" -keyalg RSA -keysize 2048 -validity 10000
