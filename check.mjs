@@ -33,6 +33,34 @@ try {
           document.querySelector('link[rel="icon"]').href === img.src,
       ),
   );
+  await page.getByText("Welcome, Alex.").waitFor();
+  await click("Read your tenets");
+  await click("Begin");
+  await page
+    .getByRole("dialog", { name: "Affirmations" })
+    .getByText("01 / 04")
+    .waitFor();
+  for (const step of ["Show all", "Show all"]) {
+    const next = page.getByRole("button", { name: step, exact: true });
+    if (await next.isVisible()) await next.click();
+  }
+  await page
+    .getByRole("dialog", { name: "Affirmations" })
+    .getByText("I see possibilities rather than limitations.")
+    .waitFor();
+  for (let i = 0; i < 30; i++) {
+    const end = page.getByRole("button", {
+      name: "Start check-in",
+      exact: true,
+    });
+    if (await end.isVisible()) break;
+    await page.locator(".affirm-bar .primary").click();
+  }
+  await page
+    .getByRole("dialog", { name: "Affirmations" })
+    .getByText("You're aligned, Alex.")
+    .waitFor();
+  await click("Start check-in");
   await click("Stress 5");
   await click("Mood Skip");
   await click("Library");

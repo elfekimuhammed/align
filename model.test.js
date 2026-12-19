@@ -121,4 +121,7 @@ test("a fresh install has no preloaded library", () => {
     assert.deepEqual(db[k], []);
   assert.ok(validate(db));
   assert.equal(validate({ ...db, palette: 3 }), false);
+  assert.equal(db.name, null);
+  assert.ok(validate({ ...db, name: "Alex" }));
+  assert.equal(validate({ ...db, name: 5 }), false);
 });

@@ -14,8 +14,8 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./style.css";
 import Field from "./Field";
-import { Wave, Ring, colorOf, UNLINKED } from "./Bloom";
-import Terrain from "./Terrain";
+import { colorOf, UNLINKED } from "./colors";
+import { Affirm, Welcome } from "./Affirm";
 import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
   initial,
@@ -539,7 +539,18 @@ function Log({ c, value, save, close }) {
     </form>
   );
 }
-function Today({ status, db, day, record, patch, manage, edit, modal, nav }) {
+function Today({
+  status,
+  db,
+  day,
+  record,
+  patch,
+  manage,
+  edit,
+  modal,
+  nav,
+  affirm,
+}) {
   const kinds = ["tenets", "points", "commitments", "stacks"],
     started = kinds.filter((k) => db[k].some(active)).length;
   if (!started) return <Setup db={db} edit={edit} nav={nav} />;
@@ -559,6 +570,18 @@ function Today({ status, db, day, record, patch, manage, edit, modal, nav }) {
   }
   return (
     <>
+      {db.tenets.some(active) && (
+        <button
+          className="affirm-cta"
+          aria-label="Read your tenets"
+          onClick={affirm}
+        >
+          <small>Affirmations · {db.tenets.filter(active).length} tenets</small>
+          <b>Read your tenets</b>
+          <span>One at a time, to start the day in the right mood.</span>
+          <i aria-hidden="true">→</i>
+        </button>
+      )}
       {started < 4 && <Setup db={db} edit={edit} nav={nav} />}
       <div className="grid">
         <div>
@@ -622,7 +645,12 @@ function Today({ status, db, day, record, patch, manage, edit, modal, nav }) {
         <div>
           <Panel
             title="My tenets"
-            action={<button onClick={() => manage("tenets")}>Manage</button>}
+            action={
+              <span className="row">
+                <button onClick={affirm}>Affirm</button>
+                <button onClick={() => manage("tenets")}>Manage</button>
+              </span>
+            }
           >
             {db.tenets.filter(active).map((t, i) => (
               <article className="tenet" key={t.id}>
@@ -919,20 +947,50 @@ function Stacks({ db, edit, update, record, patch, modal }) {
   );
 }
 const signed = (n) => (n > 0 ? "+" : "") + n.toFixed(1);
-// Days for 7; weeks for 30 and 90, so trends read as a calm wave.
-function buckets(dates) {
-  if (dates.length <= 7) return dates.map((d) => [d]);
-  const out = [];
-  for (let i = 0; i < dates.length; i += 7) out.push(dates.slice(i, i + 7));
-  return out;
-}
-function Delta({ value }) {
-  if (value == null) return null;
+// A big outlined numeral in the tenet's colour.
+function Score({ value, small }) {
   return (
-    <small className={value >= 0 ? "delta up" : "delta down"}>
-      {value >= 0 ? "▲ " : "▼ "}
-      {signed(value)}
-    </small>
+    <b className={small ? "score-num small" : "score-num"}>
+      {value == null ? "—" : value.toFixed(1)}
+    </b>
+  );
+}
+// Five blocks, filled to the average; the last one partly.
+function Meter({ value }) {
+  return (
+    <span
+      className="meter"
+      role="img"
+      aria-label={value == null ? "No ratings" : value.toFixed(1) + " of 5"}
+    >
+      {[0, 1, 2, 3, 4].map((i) => (
+        <i key={i}>
+          <i
+            style={{
+              width: Math.max(0, Math.min(1, (value ?? 0) - i)) * 100 + "%",
+            }}
+          />
+        </i>
+      ))}
+    </span>
+  );
+}
+// Rising, steady or slipping against the previous period, in words.
+function Trend({ value, period, bare }) {
+  const word =
+    value == null
+      ? "New"
+      : value > 0.2
+        ? "Rising"
+        : value < -0.2
+          ? "Slipping"
+          : "Steady";
+  return (
+    <span className={"trend-word " + word.toLowerCase()}>
+      {word}
+      {value != null && " " + signed(value)}
+      {!bare && value != null && " vs previous " + period + " days"}
+    </span>
   );
 }
 function Analysis({ db, day, go }) {
@@ -943,8 +1001,7 @@ function Analysis({ db, day, go }) {
     ),
     prior = Array.from({ length: period }, (_, i) =>
       shift(day, i - 2 * period + 1),
-    ),
-    cols = buckets(dates);
+    );
   const ratingsOf = (points, days) =>
     days.flatMap((d) =>
       points.map((p) => db.days[d]?.ratings?.[p.id]).filter(score),
@@ -962,8 +1019,6 @@ function Analysis({ db, day, go }) {
       prior: before.length >= 3 ? avg(before) : null,
       delta:
         now.length >= 3 && before.length >= 3 ? avg(now) - avg(before) : null,
-      values: cols.map((c) => avg(ratingsOf(pts, c))),
-      daily: dates.map((d) => avg(ratingsOf(pts, [d]))),
     };
   };
   const groups = db.tenets.filter(active).map((t) =>
@@ -1027,54 +1082,35 @@ function Analysis({ db, day, go }) {
           {chips}
         </div>
         <section className="focus" style={{ "--tone": g.color }}>
-          <div className="row">
-            <h2>{g.name}</h2>
-            <Delta value={g.delta} />
-          </div>
-          <div className="hero-stat">
-            <Ring value={g.mean} color={g.color} />
+          <div className="focus-head">
+            <Score value={g.mean} />
             <div>
-              {g.detail && <h3>{g.detail}</h3>}
-              <p>
-                {g.n
-                  ? "Average " +
-                    g.mean.toFixed(2) +
-                    " / 5 from " +
-                    g.n +
-                    " ratings."
-                  : "No ratings in this period."}
-                {weakest && weakest.mean < 4
-                  ? " Lowest: " + weakest.name + "."
-                  : ""}
-              </p>
+              <h2>{g.name}</h2>
+              <Trend value={g.delta} period={period} />
             </div>
           </div>
-          {measures.some((m) => m.n) && (
-            <Terrain
-              items={measures.map((m) => ({ ...m, color: g.color }))}
-              motion={db.motion}
-              label={measures
-                .map(
-                  (m) =>
-                    m.name +
-                    " " +
-                    (m.mean == null ? "no ratings" : m.mean.toFixed(1)),
-                )
-                .join(", ")}
-            />
-          )}
-          {measures.map((m, i) => (
-            <article className="trend" key={m.id}>
+          {g.detail && <blockquote>{g.detail}</blockquote>}
+          <p>
+            {g.n
+              ? "Average " +
+                g.mean.toFixed(2) +
+                " / 5 from " +
+                g.n +
+                " ratings."
+              : "No ratings in this period."}
+            {weakest && weakest.mean < 4
+              ? " Lowest: " + weakest.name + "."
+              : ""}
+          </p>
+          {measures.map((m) => (
+            <article className="score-row" key={m.id}>
+              <Score value={m.mean} small />
               <div>
                 <h3>{m.name}</h3>
-                <small>{m.n} days rated</small>
-              </div>
-              <Wave values={m.values} color={g.color} id={"m" + i} />
-              <div className="score">
-                <b style={{ color: g.color }}>
-                  {m.mean == null ? "—" : m.mean.toFixed(1)}
-                </b>
-                <Delta value={m.delta} />
+                <Meter value={m.mean} />
+                <small>
+                  {m.n} days rated · <Trend value={m.delta} bare />
+                </small>
               </div>
             </article>
           ))}
@@ -1142,54 +1178,30 @@ function Analysis({ db, day, go }) {
               : ""}
       </p>
       {groups.length > 0 ? (
-        <div className="grid">
-          <section className="land-panel">
-            <div className="row">
-              <h2>Landscape</h2>
-              <small>Peaks: daily ratings · {period} days</small>
-            </div>
-            <Terrain
-              items={groups}
-              open={choose}
-              motion={db.motion}
-              label={groups
-                .map(
-                  (t) =>
-                    t.name +
-                    " " +
-                    (t.mean == null ? "no ratings" : t.mean.toFixed(1)),
-                )
-                .join(", ")}
-            />
-          </section>
-          <section>
-            <div className="row">
-              <h2>Tenets</h2>
-              <small>{period > 7 ? "Weekly" : "Daily"} trend</small>
-            </div>
-            {groups.map((t, i) => (
+        <section>
+          <div className="row">
+            <h2>Tenets</h2>
+            <small>Tap one for detail</small>
+          </div>
+          <div className="score-grid">
+            {groups.map((t) => (
               <button
                 key={t.id || "unlinked"}
-                className="trend tenet-row"
+                className="score-card"
                 aria-label={"Open " + t.name}
                 style={{ "--tone": t.color }}
                 onClick={() => choose(t.id)}
               >
-                <div>
-                  <h3>{t.name}</h3>
-                  <small>{t.n} ratings</small>
-                </div>
-                <Wave values={t.values} color={t.color} id={"t" + i} />
-                <div className="score">
-                  <b style={{ color: t.color }}>
-                    {t.mean == null ? "—" : t.mean.toFixed(1)}
-                  </b>
-                  <Delta value={t.delta} />
-                </div>
+                <Score value={t.mean} />
+                <h3>{t.name}</h3>
+                <Meter value={t.mean} />
+                <small>
+                  <Trend value={t.delta} bare /> · {t.n} ratings
+                </small>
               </button>
             ))}
-          </section>
-        </div>
+          </div>
+        </section>
       ) : (
         <p>Add a tenet in Library to see how it is going.</p>
       )}
@@ -1233,6 +1245,17 @@ function Settings({ status, db, update, replace, hue }) {
   }
   return (
     <div className="grid">
+      <Panel title="Profile">
+        <label>
+          Your name
+          <input
+            value={db.name || ""}
+            maxLength={60}
+            placeholder="Shown in your welcome"
+            onChange={(e) => update("name", e.target.value)}
+          />
+        </label>
+      </Panel>
       <TrackingSettings status={status} />
       <Panel title="Appearance">
         <p>
@@ -1318,7 +1341,8 @@ function App() {
     [today, clock] = useState(dateKey),
     [dialog, modal] = useState(null),
     [err, warn] = useState(false),
-    [randomHue, setRandomHue] = useState(() => pickIndex());
+    [randomHue, setRandomHue] = useState(() => pickIndex()),
+    [affirming, setAffirming] = useState(false);
   useEffect(() => {
     const id = setInterval(() => clock(dateKey()), 15000);
     return () => clearInterval(id);
@@ -1488,7 +1512,11 @@ function App() {
             <h1>
               {
                 {
-                  Today: live.length ? "Check-in" : "Blank slate.",
+                  Today: db.name
+                    ? "Welcome, " + db.name + "."
+                    : live.length
+                      ? "Check-in"
+                      : "Blank slate.",
                   Library: "My library",
                   Stacks: "Habit stacker",
                   Analysis: "Analysis",
@@ -1525,6 +1553,7 @@ function App() {
               edit,
               modal,
               nav: go,
+              affirm: () => setAffirming(true),
             }}
           />
         )}
@@ -1555,6 +1584,26 @@ function App() {
         )}
       </main>
       {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}
+      {affirming && (
+        <Affirm
+          db={db}
+          colors={hue[1]}
+          close={() => setAffirming(false)}
+          checkIn={() => {
+            setAffirming(false);
+            select("");
+            go("Today");
+          }}
+        />
+      )}
+      {db.name == null && (
+        <Welcome
+          logo={logo}
+          colors={hue[1]}
+          motion={db.motion}
+          save={(name) => update("name", name)}
+        />
+      )}
     </div>
   );
 }

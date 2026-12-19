@@ -32,5 +32,5 @@ export function sample() {
       })),
     },
   ];
-  return { ...initial(), tenets, points, stacks };
+  return { ...initial(), name: "Alex", tenets, points, stacks };
 }

@@ -46,6 +46,7 @@ export function initial() {
     days: {},
     stacks: [],
     accent: "#8fd3ff",
+    name: null,
     palette: "Random",
     motion: true,
   };
@@ -75,6 +76,8 @@ export function validate(db) {
     /^#[\da-f]{6}$/i.test(db.accent) &&
     typeof db.motion === "boolean" &&
     (db.palette == null || typeof db.palette === "string") &&
+    (db.name == null ||
+      (typeof db.name === "string" && db.name.length <= 60)) &&
     list(db.tenets, item) &&
     list(db.points, tagged) &&
     list(

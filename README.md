@@ -4,14 +4,15 @@ A local-first personal check-in and routine planner. [Download the Android APK](
 
 ## Getting started
 
-A fresh install is empty. **Today** walks you through writing your first tenet, measure, commitment and stack. Open **Library** to manage tenets, measures, commitments and automations. Each measure or commitment can link to several tenets. Nothing is prefilled.
+A fresh install asks what to call you (skip it if you like), then greets you by name on **Today**. The app is otherwise empty: **Today** walks you through writing your first tenet, measure, commitment and stack. Open **Library** to manage tenets, measures, commitments and automations. Each measure or commitment can link to several tenets. Nothing is prefilled.
 
 - **Today** records a 1–5 rating for how you handled each measure, including stress. Tap the selected rating again to clear it. Tap the date to review an earlier day.
 - **Commitments** can repeat on selected weekdays. Log the actual amount, including zero for a miss. Unlogged days remain unknown. Once you record progress, archive the old commitment and create another to revise the target.
 - **Stacks** lets you insert habits between steps and use Earlier or Later to reorder on mobile. Desktop also supports dragging. Durations are estimates and the trigger is a description.
-- **Analysis** opens with summary tiles and a rhythm calendar of daily averages, then filters by tenet and compares equal periods. Skips and blank days have no score. Each rating counts once. Trends require three ratings per period. Shared patterns compare explicitly logged outcomes with same-day ratings and require three observations per group. Current links apply to historical filters.
+- **Affirmations** (from Today, or Affirm on My tenets) is a full-screen exercise. Each tenet is written out, then its affirmation; tap to finish the line or bring in the next tenet.
+- **Analysis** opens with a one-line summary and a card per tenet: its average as a large outlined numeral, a five-block meter and a plain-word trend (rising, steady, slipping) against the previous period. Tap a tenet for its measures and commitments. Skips and blank days have no score. Each rating counts once. Trends require three ratings per period. Shared patterns compare explicitly logged outcomes with same-day ratings and require three observations per group. Current links apply to historical filters.
 - **Today** also shows each habit stack so you can tick off steps without leaving the check-in.
-- **Settings** picks a colour palette (ten blue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
+- **Settings** sets your name, picks a colour palette (twelve multi-hue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
 
 Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Updates to the regular app require its original signing key. Preview installations have separate storage and a temporary signing key. No account, internet permission or cloud sync.
 
