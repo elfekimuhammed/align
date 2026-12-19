@@ -120,6 +120,8 @@ small,
 .setup.ready .numeral:after {
   background: var(--grad);
   background-size: 300% 100%;
+}
+.strip {
   animation: drift 9s ease-in-out infinite alternate;
 }
 @keyframes drift {
@@ -289,9 +291,7 @@ summary:focus-visible {
 }
 .scale button[aria-pressed="true"],
 .chip[aria-pressed="true"] {
-  animation:
-    drift 9s ease-in-out infinite alternate,
-    stamp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: stamp 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes stamp {
   0% {
@@ -473,22 +473,7 @@ dialog {
 section {
   padding: 0 20px 18px;
   margin-bottom: 20px;
-  animation: enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.grid > div > section:nth-child(2),
-main > section:nth-of-type(2) {
-  animation-delay: 0.06s;
-}
-.grid > div > section:nth-child(3),
-main > section:nth-of-type(3) {
-  animation-delay: 0.12s;
-}
-.grid > div > section:nth-child(4),
-main > section:nth-of-type(4) {
-  animation-delay: 0.18s;
-}
-.grid > div > section:nth-child(n + 5) {
-  animation-delay: 0.24s;
+  animation: enter 0.22s ease-out both;
 }
 /* a panel's title row becomes a numbered mono strip */
 section > .row:first-child:has(> h2),
@@ -1045,6 +1030,8 @@ form .row label {
   }
 }
 .still *,
+.still *::before,
+.still *::after,
 .still:before,
 .still:after {
   animation: none !important;
@@ -1148,7 +1135,7 @@ form .row label {
   background: var(--tc);
   box-shadow: 0 0 8px color-mix(in srgb, var(--tc) 60%, transparent);
 }
-.part span {
+.part > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1249,7 +1236,7 @@ form .row label {
 .meter i[data-on] {
   background: var(--tc);
   box-shadow: 0 0 8px color-mix(in srgb, var(--tc) 55%, transparent);
-  animation: boot 0.35s calc(var(--i) * 28ms) both;
+  animation: boot 0.35s calc(var(--i) * 10ms) both;
 }
 .meter.grad i[data-on] {
   --tc: color-mix(
@@ -1844,7 +1831,7 @@ form .row label {
 /* ---------- motion ---------- */
 /* page titles decode in with a brief chromatic split */
 .hero h1 {
-  animation: decode 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: decode 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes decode {
   0% {
@@ -1869,13 +1856,14 @@ form .row label {
     content: "";
     position: absolute;
     top: -1px;
-    left: calc(var(--tab, 0) * 20%);
+    left: 0;
+    transform: translateX(calc(var(--tab, 0) * 100%));
     width: 20%;
     height: 2px;
     background: var(--grad);
     background-size: 300% 100%;
     box-shadow: 0 0 12px var(--c1);
-    transition: left 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   nav [aria-current] {
     border-top-color: transparent;
@@ -2043,7 +2031,7 @@ form .row label {
   color: #ffd27a;
 }
 .part {
-  animation: enter 0.4s calc(0.3s + var(--i) * 70ms) both;
+  animation: enter 0.4s min(160ms, calc(var(--i) * 24ms)) both;
 }
 .part small {
   position: relative;
@@ -2059,7 +2047,7 @@ form .row label {
   background: var(--tc);
   opacity: 0.6;
   transform-origin: right;
-  animation: grow-x 0.7s calc(0.4s + var(--i) * 70ms) both;
+  animation: grow-x 0.7s min(200ms, calc(var(--i) * 30ms)) both;
 }
 @keyframes grow-x {
   from {
@@ -2075,7 +2063,7 @@ form .row label {
   padding: 12px 14px;
   border: 1px solid var(--edge);
   background: #0a0f18;
-  animation: enter 0.4s calc(var(--n) * 60ms) both;
+  animation: enter 0.4s min(150ms, calc(var(--n) * 24ms)) both;
 }
 .kept-top {
   display: grid;
@@ -2087,7 +2075,7 @@ form .row label {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
-.kept-top span {
+.kept-top > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2111,7 +2099,7 @@ form .row label {
   flex: 1;
   height: 12px;
   background: color-mix(in srgb, var(--tc) calc(12% + var(--v) * 88%), #0e1420);
-  animation: boot 0.35s calc(0.2s + var(--j) * 30ms) both;
+  animation: boot 0.35s min(180ms, calc(var(--j) * 12ms)) both;
 }
 .cells i[data-none] {
   background: transparent;
@@ -2175,7 +2163,7 @@ small.muted {
   border: 1px solid var(--edge);
   background: #0a0f18;
   font: var(--mono);
-  animation: enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: enter 0.22s ease-out both;
 }
 .budget span {
   font-size: 13px;
@@ -2289,7 +2277,7 @@ small.muted {
   gap: 6px;
   align-items: center;
   border-bottom: 1px solid var(--line);
-  animation: enter 0.3s calc(var(--i) * 40ms) both;
+  animation: enter 0.3s min(150ms, calc(var(--i) * 20ms)) both;
 }
 .checklist li:last-child {
   border-bottom: 0;
@@ -2413,12 +2401,9 @@ label.or {
 }
 
 /* ---------- page title glitch ---------- */
-/* Titles arrive with an RGB-split slice glitch, then twitch now and then. */
+/* A short split on navigation, then the text stays still. */
 .hero h1.glitch {
   position: relative;
-  animation:
-    decode 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    jolt 8s 1.4s steps(1) infinite;
 }
 .glitch::before,
 .glitch::after {
@@ -2430,15 +2415,11 @@ label.or {
 }
 .glitch::before {
   color: var(--c1);
-  animation:
-    split-in 0.9s steps(1) both,
-    split-idle 8s 1.4s steps(1) infinite;
+  animation: split-in 0.22s steps(1) both;
 }
 .glitch::after {
   color: var(--c3);
-  animation:
-    split-in 0.9s 0.05s steps(1) both reverse,
-    split-idle 8s 1.45s steps(1) infinite reverse;
+  animation: split-in 0.22s 0.03s steps(1) both;
 }
 @keyframes split-in {
   0% {
@@ -2464,40 +2445,6 @@ label.or {
   70%,
   100% {
     clip-path: inset(100% 0 0 0);
-    transform: none;
-  }
-}
-@keyframes split-idle {
-  0% {
-    clip-path: inset(40% 0 38% 0);
-    transform: translate(-6px, 0);
-  }
-  1% {
-    clip-path: inset(12% 0 70% 0);
-    transform: translate(5px, 0);
-  }
-  2% {
-    clip-path: inset(66% 0 10% 0);
-    transform: translate(-3px, 0);
-  }
-  3%,
-  100% {
-    clip-path: inset(100% 0 0 0);
-    transform: none;
-  }
-}
-@keyframes jolt {
-  0% {
-    transform: translate(-3px, 1px) skewX(-6deg);
-  }
-  1% {
-    transform: translate(3px, -1px) skewX(4deg);
-  }
-  2% {
-    transform: translate(-1px, 0);
-  }
-  3%,
-  100% {
     transform: none;
   }
 }
@@ -2585,4 +2532,8 @@ label.or {
 .tray-row > .ghost {
   min-width: 76px;
   min-height: 40px;
+}
+
+.counter {
+  font-variant-numeric: tabular-nums;
 }

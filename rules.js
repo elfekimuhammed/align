@@ -1,4 +1,4 @@
-import { scheduled } from "./model.js";
+import { due, tap, logDone, stepOf, stepDone } from "./model.js";
 
 export const sensors = {
   first: "Work Wi-Fi detected",
@@ -19,7 +19,7 @@ export function activities(db) {
       s.steps.map((h) => ({
         ...h,
         field: "done",
-        label: s.name + " / " + h.name,
+        label: s.name + " / " + stepOf(db, h).name,
       })),
     ),
   ];
@@ -27,7 +27,10 @@ export function activities(db) {
 export function evaluate(db, day, rule, phone) {
   const row = db.days[day] || {},
     list = activities(db);
-  const target = list.find((x) => x.id === rule.target),
+  const choice = list.find((x) => x.id === rule.target),
+    target = choice?.ref
+      ? list.find((x) => x.id === choice.ref && x.field === "actual")
+      : choice,
     step = list.find((x) => x.id === rule.source && x.field === "done");
   const { source, min } = rule;
   const title = step
@@ -35,9 +38,9 @@ export function evaluate(db, day, rule, phone) {
     : source === "first"
       ? sensors.first
       : (sensors[source] || "Missing habit") + " ≥ " + min;
-  const name = target?.label || "Missing activity";
+  const name = choice?.label || "Missing activity";
   const amount = step
-    ? row.done?.[source]
+    ? stepDone(db, row, step)
     : (row.corrections?.[source] ?? row.signals?.[source]);
   const reason =
     step || source === "first"
@@ -49,13 +52,15 @@ export function evaluate(db, day, rule, phone) {
     state = "Edit this link";
   else if (rule.paused) state = "Paused";
   else if (receipt) state = receipt.state;
-  else if (target.field === "actual" && !scheduled(target, day))
+  else if (target.field === "actual" && !due(target, day))
     state = "Not scheduled today";
-  else if (row[target.field]?.[rule.target] != null) state = "Already logged";
+  else if (row[target.field]?.[target.id] != null) state = "Already logged";
   else if (
     step &&
     Object.values(row.actions || {}).some(
-      (a) => a.target === source && a.state === "Completed",
+      (a) =>
+        (a.target === source || a.target === step.ref) &&
+        a.state === "Completed",
     )
   )
     state = "Waiting for a manual check-off";
@@ -73,14 +78,25 @@ export function evaluate(db, day, rule, phone) {
 function write(db, d, row) {
   return { ...db, days: { ...db.days, [d]: row } };
 }
-// When a link ticks or unticks a habit, keep its stack's own Done in step.
-function syncStack(db, row, id) {
-  const s = db.stacks.find((x) => x.steps.some((h) => h.id === id));
-  if (!s) return row;
-  return {
-    ...row,
-    done: { ...row.done, [s.id]: s.steps.every((h) => row.done?.[h.id]) },
-  };
+// Use the same linked-step propagation and history as a manual tap.
+function applyCompletion(db, d, row, receipt, done) {
+  const { target, field } = receipt;
+  const stack =
+    field === "done" &&
+    db.stacks.find((s) => s.steps.some((x) => x.id === target));
+  const r = tap(
+    db,
+    row,
+    field === "actual" ? "commitment" : "step",
+    target,
+    done,
+    stack?.id,
+  );
+  if (!done) delete r[field][target];
+  return r.events.reduce(
+    (next, e) => logDone(next, { ...e, day: d }),
+    write(db, d, { ...row, done: r.done, actual: r.actual }),
+  );
 }
 export function decide(db, d, id, phone, skip = false) {
   const rule = db.rules?.find((r) => r.id === id);
@@ -96,13 +112,8 @@ export function decide(db, d, id, phone, skip = false) {
     field,
     state: skip ? "Skipped" : "Completed",
   };
-  if (!skip)
-    row[field] = {
-      ...row[field],
-      [target.id]: field === "done" ? true : target.target,
-    };
   row.actions = { ...row.actions, [id]: receipt };
-  return write(db, d, field === "done" ? syncStack(db, row, target.id) : row);
+  return skip ? write(db, d, row) : applyCompletion(db, d, row, receipt, true);
 }
 export function runRules(db, d, phone) {
   if (!db) return db;
@@ -115,14 +126,20 @@ export function undo(db, d, id) {
   const row = db.days[d],
     a = row?.actions?.[id];
   if (a?.state !== "Completed") return db;
-  const next = { ...row[a.field] };
-  delete next[a.target];
   const out = {
     ...row,
-    [a.field]: next,
     actions: { ...row.actions, [id]: { ...a, state: "Undone" } },
   };
-  return write(db, d, a.field === "done" ? syncStack(db, out, a.target) : out);
+  // Old receipts for linked steps never owned the commitment's actual log.
+  if (
+    a.field === "done" &&
+    db.stacks.some((s) => s.steps.some((x) => x.id === a.target && x.ref))
+  ) {
+    out.done = { ...row.done };
+    delete out.done[a.target];
+    return write(db, d, out);
+  }
+  return applyCompletion(db, d, out, a, false);
 }
 export function manual(db, d, patch) {
   const row = db.days[d] || {},

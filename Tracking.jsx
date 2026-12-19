@@ -18,7 +18,11 @@ export function useTracking(set) {
     if (!native?.refreshSignals) return;
     window.refreshAlign = refresh;
     window.receiveSignals = ({ days, ...state }) => {
-      show(state);
+      show((prev) =>
+        prev && Object.keys(state).every((k) => state[k] === prev[k])
+          ? prev
+          : state,
+      );
       if (!days) return;
       set((db) => {
         if (!db) return db;
@@ -26,9 +30,10 @@ export function useTracking(set) {
         let changed = false;
         for (const [day, signals] of Object.entries(days)) {
           const row = next[day] || {};
-          const merged = { ...row.signals, ...signals };
-          if (JSON.stringify(merged) !== JSON.stringify(row.signals)) {
-            next[day] = { ...row, signals: merged };
+          if (
+            Object.keys(signals).some((k) => signals[k] !== row.signals?.[k])
+          ) {
+            next[day] = { ...row, signals: { ...row.signals, ...signals } };
             changed = true;
           }
         }
@@ -233,9 +238,14 @@ export function SignalAnalysis({ dates, db, rows }) {
   if (!dates.some((d) => db.days[d]?.signals || db.days[d]?.corrections))
     return null;
   const row = rows.find((r) => r.id === id) || rows[0];
+  const today = dateKey();
   const samples = dates
-    .map((d, i) => ({ d, x: value(db.days[d], metric), y: row?.series[i] }))
-    .filter((p) => Number.isFinite(p.x) && p.d !== dateKey());
+    .map((d) => ({
+      d,
+      x: value(db.days[d], metric),
+      y: db.days[d]?.ratings?.[row?.id],
+    }))
+    .filter((p) => Number.isFinite(p.x) && p.d !== today);
   const paired = samples.filter((p) => score(p.y));
   const median = paired.map((p) => p.x).sort((a, b) => a - b)[
     Math.floor(paired.length / 2)

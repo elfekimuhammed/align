@@ -17,10 +17,12 @@ function Builder({ db, existing, save, close }) {
   );
   const change = (patch) => set({ ...r, ...patch });
   const numeric = ["work", "screen", "unlocks"].includes(r.source);
+  const canonical = (id) => list.find((x) => x.id === id)?.ref || id;
+  const used = new Set(
+    db.rules?.filter((y) => y.id !== r.id).map((y) => canonical(y.target)),
+  );
   const targets = list.filter(
-    (x) =>
-      x.id !== r.source &&
-      !db.rules?.some((y) => y.id !== r.id && y.target === x.id),
+    (x) => (x.ref || x.id) !== canonical(r.source) && !used.has(x.ref || x.id),
   );
   const target = targets.find((x) => x.id === r.target);
   const source =

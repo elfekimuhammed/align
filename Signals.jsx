@@ -1,29 +1,37 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef } from "react";
 
-// Numbers count up from zero when they appear. Motion off or the system's
-// reduced-motion setting shows the final value at once.
-export function Count({ value, digits = 2, on = true, ms = 900 }) {
-  const calm =
-    !on ||
-    value == null ||
-    (typeof matchMedia === "function" &&
-      matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [v, set] = useState(calm ? value : 0);
+// Keep frame updates local to the label. Never re-render a card for each tick.
+export function Count({ value, digits = 2, on = true, ms = 450 }) {
+  const ref = useRef(null);
+  const label = value == null ? "—" : value.toFixed(digits);
   useEffect(() => {
-    if (calm) return set(value);
-    let raf, t0;
-    const step = (t) => {
-      t0 ??= t;
-      const k = Math.min(1, (t - t0) / ms);
-      set(value * (1 - Math.pow(1 - k, 3)));
-      if (k < 1) raf = requestAnimationFrame(step);
+    const node = ref.current;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    if (!on || reduce.matches || !value || ms <= 0) {
+      node.textContent = label;
+      return;
+    }
+    let frame, start;
+    function finish() {
+      cancelAnimationFrame(frame);
+      node.textContent = label;
+    }
+    function tick(t) {
+      start ??= t;
+      const k = Math.min(1, (t - start) / ms);
+      const text = (value * (1 - (1 - k) ** 3)).toFixed(digits);
+      if (node.textContent !== text) node.textContent = text;
+      if (k < 1) frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    reduce.addEventListener("change", finish);
+    return () => {
+      cancelAnimationFrame(frame);
+      reduce.removeEventListener("change", finish);
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [value, calm, ms]);
-  return value == null ? "—" : (v ?? value).toFixed(digits);
+  }, [label, value, digits, on, ms]);
+  return <span ref={ref} aria-label={label} className="counter" />;
 }
-
 // Segmented meter on a 0–5 scale. Lit segments boot up one after another;
 // `prev` drops a tick where the previous period ended up.
 export function Meter({ value, prev, n = 20, color, colors, label }) {
@@ -86,7 +94,7 @@ export function trend(values) {
   if (v.length < 4) return null;
   const k = Math.min(4, Math.floor(v.length / 2)),
     mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
-  return { change: mean(v.slice(-k)) - mean(v.slice(0, -k)), weeks: k };
+  return { change: mean(v.slice(-k)) - mean(v.slice(-2 * k, -k)), weeks: k };
 }
 
 // The one line worth reading: what needs attention right now.

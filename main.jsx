@@ -26,7 +26,6 @@ import {
   validate,
   dateKey,
   shift,
-  stats,
   score,
   avg,
   scheduled,
@@ -628,6 +627,8 @@ function Today({
   hideSetup,
 }) {
   const [just, flash] = useState(null);
+  const flashTimer = useRef();
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
   const kinds = ["tenets", "points", "commitments", "stacks"],
     started = kinds.filter((k) => db[k].some(active)).length,
     // Stacks are optional: setup steps aside once the core three exist.
@@ -635,10 +636,11 @@ function Today({
   if (!started) return <Setup db={db} edit={edit} nav={nav} />;
   // Done taps get a short flash and a buzz; undo stays quiet.
   const celebrate = (id, done) => {
-    if (!done) return;
+    clearTimeout(flashTimer.current);
+    if (!done) return flash(null);
     buzz();
     flash(id);
-    setTimeout(() => flash((x) => (x === id ? null : x)), 900);
+    flashTimer.current = setTimeout(() => flash(null), 600);
   };
   const measures = db.points.filter(
       (x) => active(x) || record.ratings?.[x.id] != null,
@@ -1290,7 +1292,7 @@ const fmtShort = (d) =>
     month: "short",
     day: "numeric",
   });
-function Analysis({ db, day }) {
+const Analysis = React.memo(function Analysis({ db, day }) {
   const [period, set] = useState(90);
   const start =
       period === "YTD" ? day.slice(0, 4) + "-01-01" : shift(day, 1 - period),
@@ -1300,10 +1302,16 @@ function Analysis({ db, day }) {
       ) + 1,
     dates = Array.from({ length: len }, (_, i) => shift(start, i)),
     prior = Array.from({ length: len }, (_, i) => shift(start, i - len));
-  const ratingsOf = (points, days) =>
-    days.flatMap((d) =>
-      points.map((p) => db.days[d]?.ratings?.[p.id]).filter(score),
-    );
+  const ratingsOf = (points, days) => {
+    const values = [];
+    for (const d of days) {
+      const ratings = db.days[d]?.ratings;
+      if (!ratings) continue;
+      for (const p of points)
+        if (score(ratings[p.id])) values.push(ratings[p.id]);
+    }
+    return values;
+  };
   // Weeks (Monday start) that overlap the period.
   const weeks = [];
   for (let w = weekStart(start); w <= day; w = shift(w, 7))
@@ -1557,12 +1565,12 @@ function Analysis({ db, day }) {
         {...{
           dates,
           db,
-          rows: db.points.filter(active).map((x) => stats(db, x, day, len)),
+          rows: db.points.filter(active),
         }}
       />
     </>
   );
-}
+});
 // Every Done and Undo on commitments and stacks, newest first.
 function DoneLog({ db }) {
   const [all, setAll] = useState(false);
@@ -1762,8 +1770,15 @@ function App() {
     [randomHue, setRandomHue] = useState(() => pickIndex()),
     [affirming, setAffirming] = useState(false);
   useEffect(() => {
-    const id = setInterval(() => clock(dateKey()), 15000);
-    return () => clearInterval(id);
+    const tick = () => {
+      if (!document.hidden) clock(dateKey());
+    };
+    const id = setInterval(tick, 15000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, []);
   useEffect(() => {
     if (!db) return;
@@ -1775,9 +1790,13 @@ function App() {
     }
   }, [db]);
   // Keep the home-screen widget current, and apply taps made on it.
+  const lastWidget = useRef(null);
   useEffect(() => {
-    if (db && window.AlignNative?.widget)
-      window.AlignNative.widget(JSON.stringify(widgetState(db, today)));
+    if (!db || !window.AlignNative?.widget) return;
+    const payload = JSON.stringify(widgetState(db, today));
+    if (lastWidget.current === payload) return;
+    window.AlignNative.widget(payload);
+    lastWidget.current = payload;
   }, [db, today]);
   useEffect(() => {
     window.alignWidgetSync = () => {
@@ -1785,8 +1804,10 @@ function App() {
       try {
         queue = JSON.parse(window.AlignNative?.takeWidgetQueue?.() || "[]");
       } catch {}
-      if (Array.isArray(queue) && queue.length)
+      if (Array.isArray(queue) && queue.length) {
+        lastWidget.current = null;
         set((prev) => prev && queue.reduce(applyWidget, prev));
+      }
     };
     window.alignWidgetSync();
     return () => delete window.alignWidgetSync;
@@ -1925,7 +1946,11 @@ function App() {
           </p>
         )}
         <div className="hero">
-          <Field colors={hue[1]} motion={db.motion} />
+          <Field
+            colors={hue[1]}
+            motion={db.motion}
+            paused={affirming || db.name == null || !!dialog}
+          />
           <div>
             {["Library", "Settings", "Automations"].includes(page) ? (
               <small>
@@ -2000,6 +2025,7 @@ function App() {
         )}
         {page === "Today" && (
           <Today
+            key={day}
             {...{
               status,
               db,
