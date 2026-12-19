@@ -2411,3 +2411,178 @@ label.or {
   display: block;
   color: var(--mut);
 }
+
+/* ---------- page title glitch ---------- */
+/* Titles arrive with an RGB-split slice glitch, then twitch now and then. */
+.hero h1.glitch {
+  position: relative;
+  animation:
+    decode 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    jolt 8s 1.4s steps(1) infinite;
+}
+.glitch::before,
+.glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  clip-path: inset(100% 0 0 0);
+}
+.glitch::before {
+  color: var(--c1);
+  animation:
+    split-in 0.9s steps(1) both,
+    split-idle 8s 1.4s steps(1) infinite;
+}
+.glitch::after {
+  color: var(--c3);
+  animation:
+    split-in 0.9s 0.05s steps(1) both reverse,
+    split-idle 8s 1.45s steps(1) infinite reverse;
+}
+@keyframes split-in {
+  0% {
+    clip-path: inset(8% 0 62% 0);
+    transform: translate(-9px, 0);
+  }
+  14% {
+    clip-path: inset(56% 0 18% 0);
+    transform: translate(7px, 0);
+  }
+  28% {
+    clip-path: inset(30% 0 44% 0);
+    transform: translate(-5px, 0);
+  }
+  42% {
+    clip-path: inset(72% 0 4% 0);
+    transform: translate(4px, 0);
+  }
+  56% {
+    clip-path: inset(2% 0 82% 0);
+    transform: translate(-3px, 0);
+  }
+  70%,
+  100% {
+    clip-path: inset(100% 0 0 0);
+    transform: none;
+  }
+}
+@keyframes split-idle {
+  0% {
+    clip-path: inset(40% 0 38% 0);
+    transform: translate(-6px, 0);
+  }
+  1% {
+    clip-path: inset(12% 0 70% 0);
+    transform: translate(5px, 0);
+  }
+  2% {
+    clip-path: inset(66% 0 10% 0);
+    transform: translate(-3px, 0);
+  }
+  3%,
+  100% {
+    clip-path: inset(100% 0 0 0);
+    transform: none;
+  }
+}
+@keyframes jolt {
+  0% {
+    transform: translate(-3px, 1px) skewX(-6deg);
+  }
+  1% {
+    transform: translate(3px, -1px) skewX(4deg);
+  }
+  2% {
+    transform: translate(-1px, 0);
+  }
+  3%,
+  100% {
+    transform: none;
+  }
+}
+.still .glitch::before,
+.still .glitch::after {
+  display: none;
+}
+/* your name, set apart: serif italic in the live gradient */
+.who {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  padding: 0 0.06em 0 0.02em;
+  background: var(--grad);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: drift 6s ease-in-out infinite alternate;
+}
+
+/* ---------- done tray ---------- */
+.cleared {
+  color: var(--c1);
+  font: var(--mono);
+  font-size: 12px;
+  padding: 14px 0 4px;
+}
+.tray {
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  margin-bottom: 18px;
+  padding: 0 16px;
+}
+.tray summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  font: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mut);
+  list-style: none;
+}
+.tray summary::-webkit-details-marker {
+  display: none;
+}
+.tray summary span::before {
+  content: "▸ ";
+  color: var(--c1);
+  display: inline-block;
+  transition: transform 0.2s;
+}
+.tray[open] summary span::before {
+  transform: rotate(90deg);
+}
+.tray summary b {
+  color: var(--dark);
+  background: var(--grad);
+  background-size: 300% 100%;
+  min-width: 26px;
+  padding: 3px 8px;
+  text-align: center;
+  animation: stamp 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tray[open] {
+  padding-bottom: 8px;
+}
+.tray-row {
+  animation: enter 0.3s both;
+}
+.tray-row h3 {
+  font-size: 15px;
+}
+.tray-row > button {
+  min-width: 0;
+}
+.quota i[data-extra] {
+  outline: 1px solid var(--c1);
+  outline-offset: 1px;
+}
+.tray-row > .ghost {
+  min-width: 76px;
+  min-height: 40px;
+}

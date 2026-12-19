@@ -6,6 +6,7 @@ A local-first personal check-in and routine planner. [Download the Android APK](
 
 A fresh install asks what to call you (skip it if you like), then greets you by name on **Today**. The app is otherwise empty: **Today** walks you through writing your first tenet, measure, commitment and stack. Open **Library** to manage tenets, measures, commitments and automations. Each measure or commitment can link to several tenets. Nothing is prefilled.
 
+- **Today** keeps only what's left. Tapping Done flashes the item, then it moves into a collapsed **Done today** tray, where you can undo it. A weekly quota that's already met also moves there, and you can still log another one ("4 of 3 · extra").
 - **Today** records a 1–5 rating for how you handled each measure, including stress. Tap the selected rating again to clear it. Tap the date to review an earlier day. The setup guide steps aside once you have a tenet, a measure and a commitment (stacks are optional), or when you hide it.
 - **Commitments** are a single tap: Done. Each repeats daily, on chosen days, or as a weekly quota ("3× a week"). Weeks start on Monday. Give one a time ("Takes about 30 min") and Today adds up what's still planned. Nothing asks you to log minutes.
 - **Stacks** chain habits after a trigger, shown as a compact checklist: tap a row to tick it, or Done all. A stack is done when every habit is. Each habit can carry an optional time, and the stack shows its total. Edit switches to arrange mode: tap a habit to change it, ↑ ↓ to reorder, + Add habit, Rename or Delete stack.
