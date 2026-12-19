@@ -16,7 +16,7 @@ import "./style.css";
 import Field from "./Field";
 import { colorOf, UNLINKED } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
-import WeeklyChart from "./Chart";
+import { Meter, Pulse, focus } from "./Signals";
 import { widgetState, applyWidget } from "./widget";
 import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
@@ -945,7 +945,22 @@ function Analysis({ db, day }) {
     before = ratingsOf(db.points, prior),
     mean = avg(all),
     delta = all.length >= 3 && before.length >= 3 ? mean - avg(before) : null,
-    label = period === "YTD" ? "year to date" : period + " days";
+    label = period === "YTD" ? "year to date" : period + " days",
+    weekly = tenets.flatMap((t) => t.values.filter((v) => v != null)),
+    lo = weekly.length ? Math.max(1, Math.min(...weekly) - 0.25) : 1,
+    hi = weekly.length ? Math.min(5, Math.max(...weekly) + 0.1) : 5,
+    hint = focus(tenets),
+    // Skip the empty weeks before the first rating so the strips start with data.
+    from = Math.max(
+      0,
+      Math.min(
+        ...tenets.map((t) => {
+          const i = t.values.findIndex((v) => v != null);
+          return i < 0 ? Infinity : i;
+        }),
+      ),
+    ),
+    shown = from === Infinity ? 0 : from;
   return (
     <>
       <div className="choices seg periods">
@@ -960,56 +975,87 @@ function Analysis({ db, day }) {
           </button>
         ))}
       </div>
-      <div className="hud">
-        <div className="row hud-head">
+      <div className="readout" key={"r" + period}>
+        <div className="row readout-head">
           <h2>Weighted average · {label}</h2>
           <small>{all.length} ratings</small>
         </div>
         <div className="hud-big">
           <b>{mean == null ? "—" : mean.toFixed(2)}</b>
+          <span className="of">/5</span>
           {delta != null && (
             <small className={delta >= 0 ? "up" : "down"}>
               {delta >= 0 ? "▲ +" : "▼ "}
-              {delta.toFixed(2)} vs previous{" "}
-              {period === "YTD" ? "period" : label}
+              {delta.toFixed(2)}
             </small>
           )}
         </div>
-        {tenets.length > 0 && (
-          <div className="hud-grid">
-            {tenets.map((t) => (
-              <div key={t.id}>
-                <span>
-                  <i style={{ background: t.color, color: t.color }} />
-                  {t.name}
-                </span>
-                <b style={{ color: t.color }}>
-                  {t.mean == null ? "—" : t.mean.toFixed(2)}
-                </b>
-              </div>
-            ))}
-          </div>
+        <Meter
+          n={30}
+          value={mean}
+          prev={delta == null ? null : avg(before)}
+          label={
+            mean == null
+              ? "No ratings yet"
+              : `${mean.toFixed(2)} of 5` +
+                (delta == null ? "" : `, previous ${avg(before).toFixed(2)}`)
+          }
+        />
+        {delta != null && (
+          <p className="readout-note">
+            <i /> previous {period === "YTD" ? "period" : label}{" "}
+            {avg(before).toFixed(2)}
+          </p>
         )}
         {!all.length && <p>Rate a measure on Today to start your history.</p>}
       </div>
       {tenets.length > 0 && (
-        <div className="hud">
-          <div className="row hud-head">
-            <h2>Weekly score</h2>
-            <small>{weeks.length} weeks</small>
-          </div>
-          {weeks.length > 1 && tenets.some((t) => t.n) ? (
-            <WeeklyChart
-              series={tenets}
-              first={fmtShort(weekStart(start))}
-              last={fmtShort(weekStart(day))}
-            />
-          ) : (
-            <p>
-              {weeks.length > 1
-                ? "Link measures to your tenets and rate them to see the trend."
-                : "Pick 30D or longer to see the weekly trend."}
+        <div className="signals" key={"s" + period}>
+          {hint && (
+            <p className="focus">
+              <span>&gt; focus</span>{" "}
+              <b style={{ color: hint.t.color }}>{hint.t.name}</b> {hint.text}
+              <i className="cursor" />
             </p>
+          )}
+          <div className="row readout-head">
+            <h2>Tenets</h2>
+            <small>
+              {weeks.length - shown}{" "}
+              {weeks.length - shown === 1 ? "week" : "weeks"}
+            </small>
+          </div>
+          {tenets.map((t, k) => (
+            <div className="signal" key={t.id} style={{ "--tc": t.color }}>
+              <div className="signal-top">
+                <span className="signal-n">{k + 1}</span>
+                <span className="signal-name">{t.name}</span>
+                <Meter
+                  value={t.mean}
+                  color={t.color}
+                  label={`${t.name} ${t.mean == null ? "no ratings" : t.mean.toFixed(2)}`}
+                />
+                <b>{t.mean == null ? "—" : t.mean.toFixed(2)}</b>
+              </div>
+              {weeks.length > 1 && t.n > 0 && (
+                <Pulse
+                  values={t.values.slice(shown)}
+                  lo={lo}
+                  hi={hi}
+                  color={t.color}
+                  label={`${t.name} weekly: ${t.values.map((v) => (v == null ? "none" : v.toFixed(1))).join(", ")}`}
+                />
+              )}
+            </div>
+          ))}
+          {weeks.length > 1 && tenets.some((t) => t.n) && (
+            <div className="row weeks-axis">
+              <span>{fmtShort(shift(weekStart(start), 7 * shown))}</span>
+              <span>{fmtShort(weekStart(day))}</span>
+            </div>
+          )}
+          {weeks.length < 2 && (
+            <p className="readout-note">Pick 30D or longer to see each week.</p>
           )}
         </div>
       )}
