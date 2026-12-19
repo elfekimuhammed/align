@@ -1,6 +1,6 @@
 # ALIGN
 
-A local-first personal check-in and routine planner. [Download the test APK](../../raw/main/builds/ALIGN.apk) or download [the standalone HTML](../../raw/main/builds/ALIGN.html) and open it in a modern browser.
+A local-first personal check-in and routine planner. [Download the Android APK](../../releases/download/latest/ALIGN.apk) or download [the standalone HTML](../../raw/main/builds/ALIGN.html) and open it in a modern browser.
 
 ## Getting started
 
@@ -13,13 +13,22 @@ A fresh install is empty. **Today** walks you through writing your first tenet, 
 - **Today** also shows each habit stack so you can tick off steps without leaving the check-in.
 - **Settings** picks a colour palette (ten blue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
 
-Android and each browser profile keep separate local data. Export before uninstalling or changing devices. The Android build uses a local test signing key which is excluded from source control. A build signed with a different key will need a fresh install. No account, internet permission or cloud sync.
+Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Every APK from GitHub Actions is signed with the same release key, so each new build installs over the last one. Builds signed with any other key, including earlier test builds, need a fresh install. No account, internet permission or cloud sync.
 
 ## Development
 
 Use Node 22.12+ and npm. Run `npm ci`, `npm test` and `npm run build`. Tests and browser checks load the sample library in `fixture.js`. Run `npm run dev` on port 5173 and then `node check.mjs` to test the built file in Chromium (set CHROMIUM to its executable path).
 
-For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Set ANDROID_JAR to the platform android.jar and BUILD_TOOLS to the absolute build tools directory. Run `android/build.sh`. The script builds a single offline HTML asset and packages it with a native WebView shell in dist/ALIGN.apk. Android 8+ with a current Android System WebView is required. The script produces a test build only. Keep the generated android/test.p12 private and reuse it for upgrades.
+For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Set ANDROID_JAR to the platform android.jar and BUILD_TOOLS to the absolute build tools directory. Run `android/build.sh`. The script builds a single offline HTML asset and packages it with a native WebView shell in dist/ALIGN.apk. Android 8+ with a current Android System WebView is required. Without ALIGN_KEY and ALIGN_KEY_PASS it signs with a throwaway test key in android/test.p12, which never goes into source control.
+
+### Release builds
+
+`.github/workflows/android.yml` builds the APK on every push to main, or by hand from the Actions tab. It uploads the APK as the `ALIGN-apk` workflow artifact and to the `latest` release. It signs with the keystore in two repository secrets (Settings › Secrets and variables › Actions):
+
+- `ALIGN_KEYSTORE_BASE64`: the PKCS12 keystore, base64-encoded on one line (`base64 -w0 align-release.p12`).
+- `ALIGN_KEY_PASSWORD`: its store and key password (alias `align`).
+
+The workflow fails rather than sign with a different key if either secret is missing. Keep a private backup of the keystore: Android only accepts updates signed with the same key.
 
 
 ## Automations and phone signals (0.2)
