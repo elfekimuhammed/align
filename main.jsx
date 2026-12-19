@@ -713,118 +713,187 @@ function Today({
       )}
       <div className="grid">
         <div>
-          <Panel
-            title="Commitments"
-            action={
-              <button onClick={() => manage("commitments")}>Manage</button>
-            }
-          >
-            {[
-              ["Today", commitments.filter((c) => !c.perWeek)],
-              ["This week", commitments.filter((c) => c.perWeek)],
-            ].map(
-              ([group, list]) =>
-                list.length > 0 && (
-                  <div className="cgroup" key={group}>
-                    <h4>{group}</h4>
-                    {list.map((c) => {
-                      const done = isDone(c, record.actual?.[c.id]),
-                        count = c.perWeek ? weekCount(db, c, day) : 0;
-                      return (
-                        <article
-                          className={just === c.id ? "commit just" : "commit"}
-                          data-done={done || undefined}
-                          key={c.id}
-                        >
-                          <div>
-                            <h3>{c.name}</h3>
-                            <small>
-                              {withTime(
-                                c.perWeek
-                                  ? count + " of " + c.perWeek + " this week"
-                                  : often(c),
-                                c.minutes,
-                              )}
-                            </small>
-                            {c.perWeek && (
-                              <span className="quota" aria-hidden="true">
-                                {Array.from({ length: c.perWeek }, (_, i) => (
-                                  <i
-                                    key={i}
-                                    data-on={i < count || undefined}
-                                    style={{ "--k": i }}
-                                  />
-                                ))}
-                              </span>
-                            )}
-                          </div>
-                          <button
-                            className={done ? "chip" : "chip go"}
-                            aria-pressed={done}
-                            aria-label={(done ? "Undo " : "Done: ") + c.name}
-                            onClick={() => {
-                              mark("commitment", c.id, !done);
-                              celebrate(c.id, !done);
-                            }}
-                          >
-                            {done
-                              ? "✓ Done"
-                              : c.perWeek && count >= c.perWeek
-                                ? "Met · again?"
-                                : "Done"}
-                          </button>
-                        </article>
-                      );
-                    })}
-                  </div>
-                ),
-            )}
-            {!commitments.length && <p>Nothing due today.</p>}
-          </Panel>
-          {db.stacks.length > 0 && (
-            <Panel
-              title="Stacks"
-              action={<button onClick={() => nav("Stacks")}>Edit</button>}
-            >
-              {db.stacks.map((st) => {
-                const done = stackDone(db, record, st);
-                return (
-                  <article
-                    className={just === st.id ? "commit just" : "commit"}
-                    data-done={done || undefined}
-                    key={st.id}
-                  >
-                    <div>
-                      <h3>{st.name}</h3>
-                      <small className="steps">
-                        {st.steps.length
-                          ? st.steps.map((x, i) => (
-                              <span key={x.id} style={{ "--i": i }}>
-                                {stepOf(db, x).name}
-                              </span>
-                            ))
-                          : st.detail}
-                        {stackMinutes(st, db) > 0 && (
-                          <em> · ~{fmtMin(stackMinutes(st, db))}</em>
+          {(() => {
+            // Done items step aside into the tray, once their flash is over.
+            // A weekly quota that is already met goes there too; you can still
+            // log another one from the tray.
+            const cState = (c) => {
+                const done = isDone(c, record.actual?.[c.id]),
+                  count = c.perWeek ? weekCount(db, c, day) : 0;
+                return {
+                  done,
+                  count,
+                  met: c.perWeek > 0 && count >= c.perWeek,
+                };
+              },
+              settled = (id, out) => out && just !== id,
+              openC = commitments.filter((c) => {
+                const { done, met } = cState(c);
+                return !settled(c.id, done || met);
+              }),
+              trayC = commitments.filter((c) => !openC.includes(c)),
+              openS = db.stacks.filter(
+                (st) => !settled(st.id, stackDone(db, record, st)),
+              ),
+              trayS = db.stacks.filter((st) => !openS.includes(st));
+            const commitRow = (c, tray) => {
+              const { done, count, met } = cState(c);
+              return (
+                <article
+                  className={
+                    (just === c.id ? "commit just" : "commit") +
+                    (tray ? " tray-row" : "")
+                  }
+                  data-done={done || undefined}
+                  key={c.id}
+                >
+                  <div>
+                    <h3>{c.name}</h3>
+                    <small>
+                      {withTime(
+                        c.perWeek
+                          ? count +
+                              " of " +
+                              c.perWeek +
+                              " this week" +
+                              (met
+                                ? count > c.perWeek
+                                  ? " · extra"
+                                  : " · met"
+                                : "")
+                          : often(c),
+                        c.minutes,
+                      )}
+                    </small>
+                    {c.perWeek && (
+                      <span className="quota" aria-hidden="true">
+                        {Array.from(
+                          { length: Math.max(c.perWeek, count) },
+                          (_, i) => (
+                            <i
+                              key={i}
+                              data-on={i < count || undefined}
+                              data-extra={i >= c.perWeek || undefined}
+                              style={{ "--k": i }}
+                            />
+                          ),
                         )}
-                      </small>
-                    </div>
-                    <button
-                      className={done ? "chip" : "chip go"}
-                      aria-pressed={done}
-                      aria-label={(done ? "Undo " : "Done: ") + st.name}
-                      onClick={() => {
-                        mark("stack", st.id, !done);
-                        celebrate(st.id, !done);
-                      }}
-                    >
-                      {done ? "✓ Done" : "Done"}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    className={
+                      tray && done ? "ghost" : done ? "chip" : "chip go"
+                    }
+                    aria-pressed={done}
+                    aria-label={(done ? "Undo " : "Done: ") + c.name}
+                    onClick={() => {
+                      mark("commitment", c.id, !done);
+                      celebrate(c.id, !done);
+                    }}
+                  >
+                    {done
+                      ? tray
+                        ? "Undo"
+                        : "✓ Done"
+                      : met
+                        ? "+ Did it today"
+                        : "Done"}
+                  </button>
+                </article>
+              );
+            };
+            const stackRow = (st, tray) => {
+              const done = stackDone(db, record, st);
+              return (
+                <article
+                  className={
+                    (just === st.id ? "commit just" : "commit") +
+                    (tray ? " tray-row" : "")
+                  }
+                  data-done={done || undefined}
+                  key={st.id}
+                >
+                  <div>
+                    <h3>{st.name}</h3>
+                    <small className="steps">
+                      {st.steps.length
+                        ? st.steps.map((x, i) => (
+                            <span key={x.id} style={{ "--i": i }}>
+                              {stepOf(db, x).name}
+                            </span>
+                          ))
+                        : st.detail}
+                      {stackMinutes(st, db) > 0 && (
+                        <em> · ~{fmtMin(stackMinutes(st, db))}</em>
+                      )}
+                    </small>
+                  </div>
+                  <button
+                    className={
+                      tray && done ? "ghost" : done ? "chip" : "chip go"
+                    }
+                    aria-pressed={done}
+                    aria-label={(done ? "Undo " : "Done: ") + st.name}
+                    onClick={() => {
+                      mark("stack", st.id, !done);
+                      celebrate(st.id, !done);
+                    }}
+                  >
+                    {done ? (tray ? "Undo" : "✓ Done") : "Done"}
+                  </button>
+                </article>
+              );
+            };
+            const trayN = trayC.length + trayS.length;
+            return (
+              <>
+                <Panel
+                  title="Commitments"
+                  action={
+                    <button onClick={() => manage("commitments")}>
+                      Manage
                     </button>
-                  </article>
-                );
-              })}
-            </Panel>
-          )}
+                  }
+                >
+                  {[
+                    ["Today", openC.filter((c) => !c.perWeek)],
+                    ["This week", openC.filter((c) => c.perWeek)],
+                  ].map(
+                    ([group, list]) =>
+                      list.length > 0 && (
+                        <div className="cgroup" key={group}>
+                          <h4>{group}</h4>
+                          {list.map((c) => commitRow(c))}
+                        </div>
+                      ),
+                  )}
+                  {!commitments.length && <p>Nothing due today.</p>}
+                  {commitments.length > 0 && !openC.length && (
+                    <p className="cleared">✓ All commitments done for today.</p>
+                  )}
+                </Panel>
+                {db.stacks.length > 0 && openS.length > 0 && (
+                  <Panel
+                    title="Stacks"
+                    action={<button onClick={() => nav("Stacks")}>Edit</button>}
+                  >
+                    {openS.map((st) => stackRow(st))}
+                  </Panel>
+                )}
+                {trayN > 0 && (
+                  <details className="tray">
+                    <summary>
+                      <span>Done today</span>
+                      <b key={trayN}>{trayN}</b>
+                    </summary>
+                    {trayC.map((c) => commitRow(c, true))}
+                    {trayS.map((st) => stackRow(st, true))}
+                  </details>
+                )}
+              </>
+            );
+          })()}
           <Panel
             title="Daily measures"
             action={<button onClick={() => manage("points")}>Customize</button>}
@@ -1888,22 +1957,31 @@ function App() {
                 {selected && <button onClick={() => select("")}>Today</button>}
               </div>
             )}
-            <h1 key={page}>
-              {
-                {
-                  Today: db.name
-                    ? "Welcome, " + db.name + "."
-                    : live.length
-                      ? "Check-in"
-                      : "Blank slate.",
-                  Library: "My library",
-                  Stacks: "Habit stacker",
-                  Analysis: "Analysis",
-                  Automations: "Automations",
-                  Settings: "Settings",
-                }[page]
-              }
-            </h1>
+            {(() => {
+              const title = {
+                Today: db.name
+                  ? "Welcome, " + db.name + "."
+                  : live.length
+                    ? "Check-in"
+                    : "Blank slate.",
+                Library: "My library",
+                Stacks: "Habit stacker",
+                Analysis: "Analysis",
+                Automations: "Automations",
+                Settings: "Settings",
+              }[page];
+              return (
+                <h1 key={page} className="glitch" data-text={title}>
+                  {page === "Today" && db.name ? (
+                    <>
+                      Welcome, <span className="who">{db.name}</span>.
+                    </>
+                  ) : (
+                    title
+                  )}
+                </h1>
+              );
+            })()}
           </div>
         </div>
         {["Library", "Automations"].includes(page) && (
