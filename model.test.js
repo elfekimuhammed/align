@@ -499,3 +499,48 @@ test("links are validated", () => {
   db.stacks[0].steps[0].ref = 4;
   assert.ok(!validate(db));
 });
+
+test("a linked weekly habit uses the commitment log and never chains", () => {
+  const db = sample(),
+    day = "2026-12-19",
+    phone = { running: true };
+  const c = commitment({ week: [], perWeek: 3 });
+  db.commitments = [c];
+  const stack = db.stacks[0],
+    step = stack.steps[0];
+  db.stacks = [
+    { ...stack, steps: [{ ...step, ref: c.id }] },
+    {
+      id: "later",
+      name: "Later",
+      steps: [
+        { id: "alias", name: "Linked", ref: c.id, minutes: 0 },
+        stack.steps[1],
+      ],
+    },
+  ];
+  db.days[day] = { signals: { work: 30 } };
+  const rule = {
+    id: "r",
+    source: "work",
+    min: 30,
+    auto: true,
+    paused: false,
+    target: step.id,
+  };
+  db.rules = [
+    rule,
+    { ...rule, id: "chain", source: "alias", target: stack.steps[1].id },
+  ];
+  const next = runRules(db, day, phone);
+  assert.equal(next.days[day].actual.c1, 1);
+  assert.equal(next.days[day].done[stack.id], true);
+  assert.equal(next.days[day].done.alias, true);
+  assert.equal(next.days[day].done[stack.steps[1].id], undefined);
+  assert.equal(next.log.length, 2);
+  assert.ok(validate(next));
+  const reverted = undo(next, day, rule.id);
+  assert.equal(reverted.days[day].actual.c1, undefined);
+  assert.equal(reverted.days[day].done[stack.id], false);
+  assert.equal(reverted.days[day].done.alias, false);
+});
