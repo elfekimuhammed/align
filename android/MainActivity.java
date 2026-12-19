@@ -50,7 +50,85 @@ public class MainActivity extends Activity {
         }
     }
 
+    private final java.util.concurrent.ExecutorService worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    private void message(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        message(results.length > 0 && results[results.length - 1] == 0
+            ? "Permission granted. Tap Start again to continue."
+            : "Allow precise location and notifications for ALIGN in Android settings.");
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (web != null) web.evaluateJavascript("window.refreshAlign?.()", null);
+    }
+
+    @Override protected void onDestroy() {
+        worker.shutdownNow();
+        web.destroy();
+        super.onDestroy();
+    }
+
     public class Bridge {
+        @JavascriptInterface public void refreshSignals(final boolean sync) {
+            worker.execute(() -> {
+                try {
+                    final String data = Signals.snapshot(MainActivity.this, sync).toString();
+                    runOnUiThread(() -> {
+                        if (!isDestroyed()) web.evaluateJavascript("window.receiveSignals?.(" + data + ")", null);
+                    });
+                } catch (Exception ex) {
+                    runOnUiThread(() -> message("Could not read signals. Check Android permissions."));
+                }
+            });
+        }
+
+        @JavascriptInterface public void tracking(String action, String value) {
+            runOnUiThread(() -> {
+                try {
+                    android.content.SharedPreferences prefs = WorkMonitor.prefs(MainActivity.this);
+                    switch (action) {
+                        case "access":
+                            startActivity(new Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                            break;
+                        case "screen":
+                            boolean enable = "on".equals(value);
+                            if (enable && !Signals.access(MainActivity.this)) { message("Allow Usage Access for ALIGN first."); break; }
+                            prefs.edit().putBoolean("screen", enable).apply();
+                            break;
+                        case "start":
+                            if (WorkMonitor.running) break;
+                            if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != 0) {
+                                requestPermissions(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    android.Manifest.permission.ACCESS_FINE_LOCATION}, 11);
+                                break;
+                            }
+                            if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != 0) {
+                                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 12);
+                                break;
+                            }
+                            String name = value.isEmpty() ? WorkMonitor.ssid(MainActivity.this) : value;
+                            if (name.isEmpty()) { message("Join Wi-Fi and turn on Location, or type the network name."); break; }
+                            prefs.edit().putString("work", name).apply();
+                            startForegroundService(new Intent(MainActivity.this, WorkMonitor.class));
+                            break;
+                        case "stop":
+                            stopService(new Intent(MainActivity.this, WorkMonitor.class));
+                            break;
+                        case "forget":
+                            if (!WorkMonitor.running) prefs.edit().remove("work").apply();
+                            break;
+                    }
+                } catch (RuntimeException ex) { message("Check Location, notifications and app permissions."); }
+                web.postDelayed(() -> refreshSignals(true), 450);
+            });
+        }
+
+
         @JavascriptInterface public void backup(final String json) {
             runOnUiThread(new Runnable() {
                 public void run() {

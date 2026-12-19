@@ -117,12 +117,42 @@ export function validate(db) {
       (s) =>
         item(s) && list(s.steps, (x) => item(x) && Number.isFinite(x.minutes)),
     ) &&
+    list(
+      db.rules ?? [],
+      (r) =>
+        record(r) &&
+        typeof r.id === "string" &&
+        /^[-a-z0-9]+$/i.test(r.id) &&
+        typeof r.source === "string" &&
+        typeof r.target === "string" &&
+        typeof r.auto === "boolean" &&
+        typeof r.paused === "boolean" &&
+        Number.isInteger(r.min) &&
+        r.min > 0,
+    ) &&
+    (db.rules == null || Array.isArray(db.rules)) &&
     record(db.days) &&
     Object.entries(db.days).every(
       ([d, v]) =>
         /^\d{4}-\d\d-\d\d$/.test(d) &&
         shift(d, 0) === d &&
         record(v) &&
+        record(v.actions ?? {}) &&
+        Object.values(v.actions ?? {}).every(
+          (a) =>
+            record(a) &&
+            ["done", "actual"].includes(a.field) &&
+            ["Completed", "Edited", "Skipped", "Undone"].includes(a.state) &&
+            typeof a.target === "string" &&
+            typeof a.name === "string" &&
+            typeof a.reason === "string",
+        ) &&
+        [v.signals, v.corrections].every(
+          (o) =>
+            o == null ||
+            (record(o) &&
+              Object.values(o).every((n) => Number.isSafeInteger(n) && n >= 0)),
+        ) &&
         typeof (v.note ?? "") === "string" &&
         record(v.ratings ?? {}) &&
         Object.values(v.ratings ?? {}).every((x) => score(x) || x === 0) &&

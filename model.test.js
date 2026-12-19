@@ -50,3 +50,67 @@ test("commitment comparisons require three paired entries per group", () => {
 test("habit order remains stable after moving a step", () => {
   assert.deepEqual(reorder(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
 });
+
+import { decide, manual, runRules, undo, evaluate } from "./rules.js";
+test("approval is explicit, undo is idempotent and manual progress wins", () => {
+  const day = "2026-12-19",
+    db = initial(),
+    phone = { running: true };
+  const c = {
+    id: "goal",
+    name: "Exercise",
+    target: 30,
+    unit: "min",
+    tags: [],
+    week: [6],
+    start: day,
+  };
+  db.commitments = [c];
+  const rule = {
+    id: "link",
+    source: "work",
+    min: 30,
+    auto: false,
+    paused: false,
+    target: c.id,
+  };
+  db.rules = [rule];
+  db.days[day] = { signals: { work: 30 } };
+  assert.equal(runRules(db, day, phone), db);
+  const approved = decide(db, day, rule.id, phone);
+  assert.ok(validate(approved));
+  assert.equal(approved.days[day].actual.goal, 30);
+  const edited = manual(approved, day, { actual: { goal: 22 } });
+  assert.equal(undo(edited, day, rule.id), edited);
+  const reverted = undo(approved, day, rule.id);
+  assert.equal(reverted.days[day].actual.goal, undefined);
+  assert.equal(decide(reverted, day, rule.id, phone), reverted);
+  assert.equal(evaluate(db, day, rule, null).state, "Connect in Settings");
+  assert.equal(
+    evaluate(db, day, { ...rule, paused: true }, phone).state,
+    "Paused",
+  );
+  assert.equal(evaluate(db, day, { ...rule, min: 31 }, phone).state, "Waiting");
+  const partial = manual(db, day, { actual: { goal: 15 } });
+  assert.equal(decide(partial, day, rule.id, phone), partial);
+});
+test("automatic stack links never cascade or override skips", () => {
+  const db = initial(),
+    day = "2026-12-19";
+  const [a, b, c] = db.stacks[0].steps;
+  db.rules = [a, b].map((s, i) => ({
+    id: "r" + i,
+    source: s.id,
+    target: [b, c][i].id,
+    auto: true,
+    min: 1,
+    paused: false,
+  }));
+  db.days[day] = { done: { [a.id]: true } };
+  const skipped = decide(db, day, "r0", null, true);
+  assert.equal(runRules(skipped, day, null), skipped);
+  const next = runRules(db, day, null);
+  assert.equal(next.days[day].done[b.id], true);
+  assert.equal(next.days[day].done[c.id], undefined);
+  assert.equal(runRules(next, day, null), next);
+});
