@@ -1,3 +1,11 @@
+import Automations from "./Automations";
+import { manual, runRules, evaluate } from "./rules";
+import {
+  useTracking,
+  TrackingSettings,
+  DailySignals,
+  SignalAnalysis,
+} from "./Tracking";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/space-grotesk/index.css";
@@ -25,7 +33,7 @@ const key = "align.personal.v1",
     commitments: "Commitment",
     stacks: "Stack",
   },
-  tabs = ["Today", "Library", "Stacks", "Analysis", "Settings"];
+  tabs = ["Today", "Library", "Stacks", "Automations", "Analysis", "Settings"];
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const toggle = (a, x) => (a.includes(x) ? a.filter((v) => v !== x) : [...a, x]);
 const num = (x) => String(x + 1).padStart(2, "0");
@@ -412,7 +420,7 @@ function Log({ c, value, save, close }) {
     </form>
   );
 }
-function Today({ db, day, record, patch, manage, edit, modal }) {
+function Today({ status, db, day, record, patch, manage, edit, modal }) {
   const measures = db.points.filter(
       (x) => active(x) || record.ratings?.[x.id] != null,
     ),
@@ -471,6 +479,7 @@ function Today({ db, day, record, patch, manage, edit, modal }) {
             <button onClick={() => edit("points")}>Add a measure</button>
           )}
         </Panel>
+        <DailySignals key={day} {...{ record, patch, status }} />
         <Panel title="Reflection">
           <textarea
             aria-label="Reflection"
@@ -832,6 +841,7 @@ function Analysis({ db, day, go }) {
           </Panel>
         </div>
         <div>
+          <SignalAnalysis {...{ dates, db, rows }} />
           <Panel title="What stands out">
             {trend && Math.abs(trend.delta) >= 0.1 && (
               <p>
@@ -927,7 +937,7 @@ function Analysis({ db, day, go }) {
     </>
   );
 }
-function Settings({ db, update, replace }) {
+function Settings({ status, db, update, replace }) {
   function backup() {
     const data = JSON.stringify(db);
     if (window.AlignNative) return window.AlignNative.backup(data);
@@ -946,13 +956,18 @@ function Settings({ db, update, replace }) {
     try {
       const next = JSON.parse(await file.text());
       if (!validate(next)) throw Error();
-      if (confirm("Replace all current data with this backup?")) replace(next);
+      if (confirm("Replace all current data with this backup?"))
+        replace({
+          ...next,
+          rules: next.rules?.map((r) => ({ ...r, paused: true })),
+        });
     } catch {
       alert("Could not read this ALIGN backup. Your data is unchanged.");
     }
   }
   return (
     <div className="grid">
+      <TrackingSettings status={status} />
       <Panel title="Appearance">
         <label>
           Accent
@@ -1005,6 +1020,7 @@ function load() {
 }
 function App() {
   const [db, set] = useState(load),
+    status = useTracking(set),
     [page, nav] = useState("Today"),
     [type, setType] = useState("tenets"),
     [selected, select] = useState(""),
@@ -1024,6 +1040,10 @@ function App() {
       warn(true);
     }
   }, [db]);
+  useEffect(() => {
+    if (db?.rules?.some((r) => r.auto && !r.paused))
+      set((prev) => runRules(prev, today, status));
+  }, [db, status, today]);
   if (!db)
     return (
       <main>
@@ -1033,9 +1053,11 @@ function App() {
     );
   const day = selected || today,
     record = db.days[day] || {};
-  const update = (k, v) => set({ ...db, [k]: v });
-  const patch = (v) =>
-    update("days", { ...db.days, [day]: { ...record, ...v } });
+  const update = (k, v) => set((prev) => ({ ...prev, [k]: v }));
+  const patch = (v) => set((prev) => manual(prev, day, v));
+  const pending = (db.rules || []).filter(
+    (r) => !r.auto && evaluate(db, today, r, status).state === "Ready",
+  ).length;
   const go = (p) => {
     nav(p);
     window.scrollTo(0, 0);
@@ -1101,8 +1123,12 @@ function App() {
         <div className="hero">
           <Wave accent={db.accent} motion={db.motion} progress={progress} />
           <div>
-            {["Library", "Settings"].includes(page) ? (
-              <small>Personal settings</small>
+            {["Library", "Settings", "Automations"].includes(page) ? (
+              <small>
+                {page === "Automations"
+                  ? "Today · " + pending + " pending"
+                  : "Personal settings"}
+              </small>
             ) : (
               <div className="date">
                 <label>
@@ -1130,14 +1156,26 @@ function App() {
                   Library: "My library",
                   Stacks: "Habit stacker",
                   Analysis: "Analysis",
+                  Automations: "Automations",
                   Settings: "Settings",
                 }[page]
               }
             </h1>
           </div>
         </div>
+        {page === "Automations" && (
+          <Automations {...{ db, set, status, day: today, go, modal }} />
+        )}
+        {page === "Today" && day === today && pending > 0 && (
+          <section className="row">
+            <h3>{pending} awaiting approval</h3>
+            <button onClick={() => go("Automations")}>
+              Review suggestions
+            </button>
+          </section>
+        )}
         {page === "Today" && (
-          <Today {...{ db, day, record, patch, manage, edit, modal }} />
+          <Today {...{ status, db, day, record, patch, manage, edit, modal }} />
         )}
         {page === "Library" && (
           <Library {...{ db, update, edit, type, setType }} />
@@ -1156,7 +1194,7 @@ function App() {
           />
         )}
         {page === "Settings" && (
-          <Settings db={db} update={update} replace={set} />
+          <Settings status={status} db={db} update={update} replace={set} />
         )}
       </main>
       {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}

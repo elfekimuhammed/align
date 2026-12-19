@@ -12,10 +12,23 @@ Open **Library** to create tenets, measures and commitments. Each measure or com
 - **Analysis** filters by tenet and compares equal periods. Skips and blank days have no score. Each rating counts once. Trends require three ratings per period. Shared patterns compare explicitly logged outcomes with same-day ratings and require three observations per group. Current links apply to historical filters.
 - **Settings** changes accent and motion and handles backup and restore. Backup JSON is unencrypted. Keep it private. Restore replaces current data.
 
-Android and each browser profile keep separate local data. Export before uninstalling or changing devices. The Android build uses a local test signing key which is excluded from source control. A build signed with a different key will need a fresh install. No account, network permission, background tracking or cloud sync.
+Android and each browser profile keep separate local data. Export before uninstalling or changing devices. The Android build uses a local test signing key which is excluded from source control. A build signed with a different key will need a fresh install. No account, internet permission or cloud sync.
 
 ## Development
 
 Use Node 22.12+ and npm. Run `npm ci`, `npm test` and `npm run build`. Run `npm run dev` on port 5173 and then `node check.mjs` to test the built file in Chromium (set CHROMIUM to its executable path).
 
 For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Set ANDROID_JAR to the platform android.jar and BUILD_TOOLS to the absolute build tools directory. Run `android/build.sh`. The script builds a single offline HTML asset and packages it with a native WebView shell in dist/ALIGN.apk. Android 8+ with a current Android System WebView is required. The script produces a test build only. Keep the generated android/test.p12 private and reuse it for upgrades.
+
+
+## Automations and phone signals (0.2)
+
+In **Automations**, choose **New link**, pick a trigger and choose one stack step or commitment. Asking first is the default. For example, pick Work Wi-Fi detected and Morning routine / Work. For exercise, link checking off Yoga to a scheduled Exercise commitment. Approval records the full target, so use Log actual instead if the activity only covered part of it.
+
+- Rules evaluate today's evidence when the app runs, including on resume. A link created later in the day can match earlier observations. Open the app that day to review or run the rules. There are no overnight backfills of completions.
+- A manual stack check can trigger a rule. Linked completions cannot cascade. Partial and existing logs are protected. Skipping or undoing suppresses the same link for the day. Pause or unlink without deleting prior records. Restored links start paused.
+- In Android **Settings** inside ALIGN, enter the exact work network name, or leave blank while connected. Enable device Location and allow precise location and notifications. Tap Start again after each grant. A visible service checks the SSID on network changes and approximately every minute while awake. Stop in Settings or in its notification. Restart manually after reboot or termination. SSID matches can be ambiguous. No GPS coordinates or unrelated network names are recorded. Work minutes count intervals with consecutive matches no more than two minutes apart. The work signal covers the day, including if the chosen network changes.
+- On Android 9+, allow Usage Access for ALIGN, then enable import. ALIGN reads screen-interactive and keyguard-hidden events for today and up to six prior days. It saves daily estimates, not app names. OS retention, restarts and missed events can undercount. This measures interactive screen time, including the lock screen. Stopping import preserves past history. Enabling it again imports recent days.
+- Today shows estimates and lets you correct daily totals. Analysis compares them with ratings. Device-level settings and network names are outside the JSON backup. Daily estimates, corrections, rules and decisions are included. The HTML version supports habit triggers and viewing imported data. Phone sensors require the Android build.
+
+Run `node automation-check.mjs` alongside the other browser test to exercise a simulated native bridge. For screen-event tests compile `android/ScreenTotals.java` and `tests/ScreenTest.java` into a temporary classes directory and run `java -ea -cp <classes> com.elfekimuhammed.align.ScreenTest`.

@@ -9,9 +9,9 @@ mkdir -p "$out/classes" "$out/assets"
 cp dist/index.html "$out/assets/"
 "$BUILD_TOOLS/aapt" package -f -M android/AndroidManifest.xml -A "$out/assets" -I "$ANDROID_JAR" -F "$out/base.apk"
 if [[ -n "${ECJ:-}" ]]; then
-  java -jar "$ECJ" -1.8 -proc:none -bootclasspath "$ANDROID_JAR" -d "$out/classes" android/MainActivity.java
+  java -jar "$ECJ" -1.8 -proc:none -bootclasspath "$ANDROID_JAR:$BUILD_TOOLS/core-lambda-stubs.jar" -d "$out/classes" android/*.java
 else
-  javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -d "$out/classes" android/MainActivity.java
+  javac -source 8 -target 8 -bootclasspath "$ANDROID_JAR:$BUILD_TOOLS/core-lambda-stubs.jar" -d "$out/classes" android/*.java
 fi
 "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$out" "$out"/classes/com/elfekimuhammed/align/*.class
 (cd "$out" && zip -q base.apk classes.dex)
