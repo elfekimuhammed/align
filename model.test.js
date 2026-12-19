@@ -15,6 +15,9 @@ import {
   logDone,
   stackMark,
   stepMark,
+  tap,
+  stepOf,
+  stackMinutes,
   nextHue,
   migrate,
   scheduled as sched,
@@ -424,4 +427,75 @@ test("planned time is stored, validated and shown plainly", () => {
     state.items.map((x) => x.mins),
     [30, 30],
   );
+});
+
+test("a commitment in a stack shares one Done with it", () => {
+  const db = {
+    commitments: [{ id: "fr", name: "French", target: 1, minutes: 30 }],
+    stacks: [
+      {
+        id: "am",
+        name: "Morning",
+        steps: [
+          { id: "w", name: "Water", minutes: 5 },
+          { id: "l", name: "old name", minutes: 0, ref: "fr" },
+        ],
+      },
+    ],
+  };
+  assert.equal(stepOf(db, db.stacks[0].steps[1]).name, "French");
+  assert.equal(stackMinutes(db.stacks[0], db), 35);
+  assert.equal(stackMinutes(db.stacks[0]), 5); // time plan counts French once
+  // Ticking French in Today ticks its habit, but not the whole stack.
+  let r = tap(db, {}, "commitment", "fr", true);
+  assert.equal(r.actual.fr, 1);
+  assert.equal(r.done.l, true);
+  assert.equal(r.done.am, false);
+  assert.deepEqual(
+    r.events.map((e) => e.id),
+    ["fr"],
+  );
+  // Ticking the other habit finishes the stack; both are logged.
+  r = tap(db, r, "step", "w", true, "am");
+  assert.equal(r.done.am, true);
+  assert.deepEqual(
+    r.events.map((e) => e.kind + ":" + e.id),
+    ["stack:am"],
+  );
+  // Undoing the stack undoes French too, and logs both.
+  r = tap(db, r, "stack", "am", false);
+  assert.equal(r.actual.fr, undefined);
+  assert.deepEqual(r.events.map((e) => e.id).sort(), ["am", "fr"]);
+});
+
+test("links are validated", () => {
+  const db = initial();
+  db.points = [{ id: "m", name: "Learning", detail: "", tags: [] }];
+  db.commitments = [
+    {
+      id: "c",
+      name: "French",
+      detail: "",
+      tags: [],
+      target: 1,
+      unit: "times",
+      week: [0, 1, 2, 3, 4, 5, 6],
+      start: "2026-01-01",
+      feeds: ["m"],
+    },
+  ];
+  db.stacks = [
+    {
+      id: "s",
+      name: "AM",
+      detail: "",
+      steps: [{ id: "x", name: "French", minutes: 0, ref: "c" }],
+    },
+  ];
+  assert.ok(validate(db));
+  db.commitments[0].feeds = "m";
+  assert.ok(!validate(db));
+  db.commitments[0].feeds = ["m"];
+  db.stacks[0].steps[0].ref = 4;
+  assert.ok(!validate(db));
 });

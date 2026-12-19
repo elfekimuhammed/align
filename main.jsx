@@ -37,8 +37,10 @@ import {
   weighted,
   reorder,
   logDone,
-  stackMark,
-  stepMark,
+  stepOf,
+  stepDone,
+  stackDone,
+  tap,
   nextHue,
   migrate,
   live as liveOn,
@@ -86,6 +88,11 @@ const getTags = (db, x) =>
     .map((t) => t.name)
     .join("  /  ");
 const active = (x) => !x.archived;
+// Measures a commitment feeds, and the commitments that feed a measure.
+const feedsOf = (db, c) =>
+  db.points.filter((m) => active(m) && (c.feeds || []).includes(m.id));
+const fedBy = (db, m) =>
+  db.commitments.filter((c) => active(c) && (c.feeds || []).includes(m.id));
 const plural = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
 const buzz = () => navigator.vibrate?.(12);
 const ICONS = {
@@ -406,6 +413,33 @@ function Editor({ type, item, db, save, close }) {
           </div>
         </>
       )}
+      {type === "commitments" && db.points.some(active) && (
+        <>
+          <label>Feeds a measure · optional</label>
+          <div className="choices">
+            {db.points.filter(active).map((m) => {
+              const on = (x.feeds || []).includes(m.id);
+              return (
+                <button
+                  className="chip"
+                  type="button"
+                  key={m.id}
+                  aria-pressed={on}
+                  onClick={() =>
+                    // Feeding a measure brings its tenets along.
+                    change({
+                      feeds: toggle(x.feeds || [], m.id),
+                      tags: on ? x.tags : [...new Set([...x.tags, ...m.tags])],
+                    })
+                  }
+                >
+                  {m.name}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
       {tags && (
         <>
           <label>Linked tenets · select any</label>
@@ -487,6 +521,14 @@ function Library({ db, update, edit, type, setType }) {
             <p>
               {withTime(often(x), x.minutes)} · Since {fmtSince(x.start)}
             </p>
+          )}
+          {type === "commitments" && feedsOf(db, x).length > 0 && (
+            <small className="feeds">
+              Feeds{" "}
+              {feedsOf(db, x)
+                .map((m) => m.name)
+                .join(" / ")}
+            </small>
           )}
           {(() => {
             const links =
@@ -612,7 +654,7 @@ function Today({
       ...commitments
         .filter((c) => !metWeek(c) || isDone(c, record.actual?.[c.id]))
         .map((c) => [c.minutes || 0, isDone(c, record.actual?.[c.id])]),
-      ...db.stacks.map((st) => [stackMinutes(st), !!record.done?.[st.id]]),
+      ...db.stacks.map((st) => [stackMinutes(st), stackDone(db, record, st)]),
     ].filter(([m]) => m > 0),
     planned = plan.reduce((t, [m]) => t + m, 0),
     left = plan.reduce((t, [m, d]) => t + (d ? 0 : m), 0),
@@ -721,10 +763,7 @@ function Today({
                             aria-pressed={done}
                             aria-label={(done ? "Undo " : "Done: ") + c.name}
                             onClick={() => {
-                              const actual = { ...record.actual };
-                              if (done) delete actual[c.id];
-                              else actual[c.id] = c.target;
-                              mark("commitment", c, !done, { actual });
+                              mark("commitment", c.id, !done);
                               celebrate(c.id, !done);
                             }}
                           >
@@ -748,7 +787,7 @@ function Today({
               action={<button onClick={() => nav("Stacks")}>Edit</button>}
             >
               {db.stacks.map((st) => {
-                const done = !!record.done?.[st.id];
+                const done = stackDone(db, record, st);
                 return (
                   <article
                     className={just === st.id ? "commit just" : "commit"}
@@ -761,12 +800,12 @@ function Today({
                         {st.steps.length
                           ? st.steps.map((x, i) => (
                               <span key={x.id} style={{ "--i": i }}>
-                                {x.name}
+                                {stepOf(db, x).name}
                               </span>
                             ))
                           : st.detail}
-                        {stackMinutes(st) > 0 && (
-                          <em> · ~{fmtMin(stackMinutes(st))}</em>
+                        {stackMinutes(st, db) > 0 && (
+                          <em> · ~{fmtMin(stackMinutes(st, db))}</em>
                         )}
                       </small>
                     </div>
@@ -775,9 +814,7 @@ function Today({
                       aria-pressed={done}
                       aria-label={(done ? "Undo " : "Done: ") + st.name}
                       onClick={() => {
-                        mark("stack", st, !done, {
-                          done: stackMark(record, st, !done),
-                        });
+                        mark("stack", st.id, !done);
                         celebrate(st.id, !done);
                       }}
                     >
@@ -816,6 +853,18 @@ function Today({
                 <div>
                   <h3>{x.name}</h3>
                   <p>{x.detail || getTags(db, x)}</p>
+                  {fedBy(db, x).length > 0 && (
+                    <p className="fed">
+                      {fedBy(db, x).map((c) => {
+                        const on = isDone(c, record.actual?.[c.id]);
+                        return (
+                          <span key={c.id} data-on={on || undefined}>
+                            {(on ? "✓ " : "· ") + c.name}
+                          </span>
+                        );
+                      })}
+                    </p>
+                  )}
                 </div>
                 <div className="scale">
                   {[1, 2, 3, 4, 5, 0].map((v) => (
@@ -876,21 +925,14 @@ function Today({
     </>
   );
 }
-function Stacks({ db, edit, update, record, patch, mark, modal }) {
+function Stacks({ db, edit, update, record, mark, modal }) {
   const [selected, select] = useState(null),
-    [drag, start] = useState(null);
+    [editing, setEditing] = useState(false);
   const stack = db.stacks.find((s) => s.id === selected) || db.stacks[0];
-  const steps = stack?.steps || [],
-    minutes = stack ? stackMinutes(stack) : 0,
-    stackDone = !!(stack && record.done?.[stack.id]);
-  // Ticking a habit can finish (or reopen) the whole stack; log that.
-  function tick(x) {
-    const next = stepMark(record, stack, x.id);
-    if (!!next[stack.id] !== stackDone) {
-      mark("stack", stack, !!next[stack.id], { done: next });
-      if (next[stack.id]) buzz();
-    } else patch({ done: next });
-  }
+  const steps = (stack?.steps || []).map((x) => stepOf(db, x)),
+    minutes = stack ? stackMinutes(stack, db) : 0,
+    ticked = steps.filter((x) => stepDone(db, record, x)).length,
+    finished = !!stack && stackDone(db, record, stack);
   function save(next) {
     update(
       "stacks",
@@ -898,60 +940,113 @@ function Stacks({ db, edit, update, record, patch, mark, modal }) {
     );
     modal(null);
   }
-  function stepAt(i, x) {
+  const raw = stack?.steps || [];
+  // Add a habit: reuse a commitment (one Done for both), or write a new one.
+  function habitAt(x) {
+    const i = x ? raw.findIndex((y) => y.id === x.id) : raw.length,
+      put = (step) => {
+        const next = [...raw];
+        next.splice(i, x ? 1 : 0, step);
+        save(next);
+      },
+      free = db.commitments.filter(
+        (c) => active(c) && !raw.some((y) => y.ref === c.id),
+      );
     modal(
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = e.target;
-          if (!form.habit.value.trim()) return;
-          const next = [...steps];
-          next.splice(i, x ? 1 : 0, {
-            id: x?.id || uid(),
-            name: form.habit.value.trim(),
-            minutes: Number(form.minutes.value) || 0,
-          });
-          save(next);
-        }}
-      >
-        <h2>{x ? "Edit habit" : "Insert habit"}</h2>
-        <label>
-          Habit
-          <input
-            autoFocus
-            name="habit"
-            required
-            maxLength={60}
-            defaultValue={x?.name}
-          />
-        </label>
-        <label>
-          Takes about · minutes, optional
-          <input
-            type="number"
-            min="0"
-            max="1440"
-            name="minutes"
-            inputMode="numeric"
-            placeholder="—"
-            defaultValue={x?.minutes || ""}
-          />
-        </label>
-        <div className="row footer">
-          <button type="button" onClick={() => modal(null)}>
-            Cancel
-          </button>
-          {x && (
+      x?.linked ? (
+        <div>
+          <h2>{x.name}</h2>
+          <p>
+            This habit is your commitment <b>{x.name}</b>. Its name and time
+            come from the commitment, and ticking it here marks the commitment
+            done too.
+          </p>
+          <div className="row footer">
+            <button type="button" onClick={() => modal(null)}>
+              Close
+            </button>
             <button
               type="button"
-              onClick={() => save(steps.filter((y) => y !== x))}
+              className="danger"
+              onClick={() => save(raw.filter((y) => y.id !== x.id))}
             >
-              Remove
+              Remove from stack
             </button>
-          )}
-          <button className="primary">Save habit</button>
+          </div>
         </div>
-      </form>,
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = e.target;
+            if (!form.habit.value.trim()) return;
+            put({
+              id: x?.id || uid(),
+              name: form.habit.value.trim(),
+              minutes: Number(form.minutes.value) || 0,
+            });
+          }}
+        >
+          <h2>{x ? "Edit habit" : "Add habit"}</h2>
+          {!x && free.length > 0 && (
+            <>
+              <label>Use a commitment · one tap does both</label>
+              <div className="choices">
+                {free.map((c) => (
+                  <button
+                    type="button"
+                    className="chip"
+                    key={c.id}
+                    onClick={() =>
+                      put({ id: uid(), name: c.name, minutes: 0, ref: c.id })
+                    }
+                  >
+                    {withTime(c.name, c.minutes)}
+                  </button>
+                ))}
+              </div>
+              <label className="or">Or a new habit</label>
+            </>
+          )}
+          <label>
+            Habit
+            <input
+              autoFocus={!free.length || !!x}
+              name="habit"
+              maxLength={60}
+              placeholder="Drink water"
+              defaultValue={x?.name}
+            />
+          </label>
+          <label>
+            Takes about · minutes, optional
+            <input
+              type="number"
+              min="0"
+              max="1440"
+              name="minutes"
+              inputMode="numeric"
+              placeholder="—"
+              defaultValue={x?.minutes || ""}
+            />
+          </label>
+          <div className="row footer">
+            <button type="button" onClick={() => modal(null)}>
+              Cancel
+            </button>
+            {x && (
+              <button
+                type="button"
+                className="danger"
+                onClick={() => save(raw.filter((y) => y.id !== x.id))}
+              >
+                Remove
+              </button>
+            )}
+            <button className="primary">Save habit</button>
+          </div>
+        </form>
+      ),
     );
   }
   return (
@@ -966,117 +1061,151 @@ function Stacks({ db, edit, update, record, patch, mark, modal }) {
         </button>
       }
     >
-      <div className="choices">
-        {db.stacks.map((s) => (
-          <button
-            key={s.id}
-            className="chip"
-            aria-pressed={s === stack}
-            onClick={() => select(s.id)}
-          >
-            {s.name}
-          </button>
-        ))}
-      </div>
-      {stack && (
-        <>
-          <p className="stack-meta">
-            {[
-              stack.detail,
-              minutes ? "~" + fmtMin(minutes) : "",
-              steps.length
-                ? steps.filter((x) => record.done?.[x.id]).length +
-                  " / " +
-                  steps.length +
-                  " done"
-                : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <div className="row stack-actions">
+      {db.stacks.length > 1 && (
+        <div className="choices">
+          {db.stacks.map((s) => (
             <button
-              className={stackDone ? "chip" : "chip go"}
-              aria-pressed={stackDone}
+              key={s.id}
+              className="chip"
+              aria-pressed={s === stack}
               onClick={() => {
-                mark("stack", stack, !stackDone, {
-                  done: stackMark(record, stack, !stackDone),
-                });
-                if (!stackDone) buzz();
+                select(s.id);
+                setEditing(false);
               }}
             >
-              {stackDone ? "✓ Stack done" : "Done all"}
+              {s.name}
             </button>
-            <span className="row">
-              <button onClick={() => edit("stacks", stack)}>Edit stack</button>
-              <button
-                onClick={() => {
-                  if (confirm("Remove this stack and its habits?"))
-                    update(
-                      "stacks",
-                      db.stacks.filter((s) => s !== stack),
-                    );
-                }}
-              >
-                Delete
-              </button>
-            </span>
+          ))}
+        </div>
+      )}
+      {!stack && (
+        <p>A stack chains habits you do in a row, like a morning routine.</p>
+      )}
+      {stack && (
+        <div className="stack" data-done={finished || undefined}>
+          <div className="stack-head">
+            <div>
+              <h3>{stack.name}</h3>
+              <small>
+                {[stack.detail, minutes ? "~" + fmtMin(minutes) : ""]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            </div>
+            <button
+              className="ghost"
+              aria-pressed={editing}
+              onClick={() => setEditing(!editing)}
+            >
+              {editing ? "Done editing" : "Edit"}
+            </button>
           </div>
-          <div className="flow">
-            {steps.map((x, i) => (
-              <React.Fragment key={x.id}>
-                <button className="wire" onClick={() => stepAt(i)}>
-                  Insert
+          {steps.length > 0 && (
+            <div className="stack-bar" aria-hidden="true">
+              <i style={{ width: (ticked / steps.length) * 100 + "%" }} />
+            </div>
+          )}
+          <ol className="checklist">
+            {steps.map((x, i) => {
+              const on = stepDone(db, record, x),
+                meta = (
+                  <>
+                    <b>{num(i)}</b>
+                    <span>{x.name}</span>
+                    {x.linked && (
+                      <em className="linked" title="Commitment">
+                        commitment
+                      </em>
+                    )}
+                    {x.minutes > 0 && <small>{fmtMin(x.minutes)}</small>}
+                  </>
+                );
+              return (
+                <li key={x.id} style={{ "--i": i }} data-done={on || undefined}>
+                  {editing ? (
+                    <>
+                      <button className="check edit" onClick={() => habitAt(x)}>
+                        {meta}
+                      </button>
+                      <button
+                        className="ghost icon-btn"
+                        aria-label={"Move " + x.name + " up"}
+                        disabled={!i}
+                        onClick={() => save(reorder(raw, i, i - 1))}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        className="ghost icon-btn"
+                        aria-label={"Move " + x.name + " down"}
+                        disabled={i === steps.length - 1}
+                        onClick={() => save(reorder(raw, i, i + 1))}
+                      >
+                        ↓
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="check"
+                      aria-pressed={on}
+                      aria-label={(on ? "Undo " : "Done: ") + x.name}
+                      onClick={() => {
+                        mark("step", x.id, !on, stack.id);
+                        if (!on) buzz();
+                      }}
+                    >
+                      <i className="box" aria-hidden="true" />
+                      {meta}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+          {editing ? (
+            <>
+              <button className="ghost add" onClick={() => habitAt()}>
+                + Add habit
+              </button>
+              <div className="row stack-actions">
+                <button className="ghost" onClick={() => edit("stacks", stack)}>
+                  Rename
                 </button>
-                <div
-                  className="node"
-                  data-done={record.done?.[x.id] || undefined}
-                  style={{ "--i": i }}
-                  draggable
-                  onDragStart={() => start(i)}
-                  onDragEnd={() => start(null)}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (drag !== null) save(reorder(steps, drag, i));
-                    start(null);
+                <button
+                  className="danger"
+                  onClick={() => {
+                    if (confirm("Remove this stack and its habits?"))
+                      update(
+                        "stacks",
+                        db.stacks.filter((s) => s !== stack),
+                      );
                   }}
                 >
-                  <small>
-                    {num(i)}
-                    {x.minutes ? " · " + fmtMin(x.minutes) : ""}
-                  </small>
-                  <h3>{x.name}</h3>
-                  <div className="choices">
-                    <button onClick={() => stepAt(i, x)}>Edit</button>
-                    <button
-                      disabled={!i}
-                      onClick={() => save(reorder(steps, i, i - 1))}
-                    >
-                      Earlier
-                    </button>
-                    <button
-                      disabled={i === steps.length - 1}
-                      onClick={() => save(reorder(steps, i, i + 1))}
-                    >
-                      Later
-                    </button>
-                  </div>
-                  <button
-                    className="chip"
-                    aria-pressed={!!record.done?.[x.id]}
-                    onClick={() => tick(x)}
-                  >
-                    {record.done?.[x.id] ? "✓ Done" : "Mark done"}
-                  </button>
-                </div>
-              </React.Fragment>
-            ))}
-            <button className="wire" onClick={() => stepAt(steps.length)}>
-              Add habit
+                  Delete stack
+                </button>
+              </div>
+            </>
+          ) : steps.length ? (
+            <button
+              className={finished ? "chip all" : "chip go all"}
+              aria-pressed={finished}
+              onClick={() => {
+                mark("stack", stack.id, !finished);
+                if (!finished) buzz();
+              }}
+            >
+              {finished
+                ? "✓ Stack done"
+                : ticked
+                  ? "Done all · " + ticked + " of " + steps.length
+                  : "Done all"}
             </button>
-          </div>
-        </>
+          ) : (
+            <button className="ghost add" onClick={() => habitAt()}>
+              + Add the first habit
+            </button>
+          )}
+        </div>
       )}
     </Panel>
   );
@@ -1608,17 +1737,16 @@ function App() {
     record = db.days[day] || {};
   const update = (k, v) => set((prev) => ({ ...prev, [k]: v }));
   const patch = (v) => set((prev) => manual(prev, day, v));
-  // A Done / Undo tap: apply it and keep it in the log.
-  const mark = (kind, item, done, v) =>
-    set((prev) =>
-      logDone(manual(prev, day, v), {
-        kind,
-        id: item.id,
-        name: item.name,
-        day,
-        done,
-      }),
-    );
+  // A Done / Undo tap: commitments, linked habits and stacks move together,
+  // and every item that flipped goes in the log.
+  const mark = (kind, id, done, stackId) =>
+    set((prev) => {
+      const r = tap(prev, prev.days[day] || {}, kind, id, done, stackId);
+      return r.events.reduce(
+        (next, e) => logDone(next, { ...e, day }),
+        manual(prev, day, { actual: r.actual, done: r.done }),
+      );
+    });
   const pending = (db.rules || []).filter(
     (r) => !r.auto && evaluate(db, today, r, status).state === "Ready",
   ).length;
@@ -1814,7 +1942,7 @@ function App() {
           <Library {...{ db, update, edit, type, setType }} />
         )}
         {page === "Stacks" && (
-          <Stacks {...{ db, edit, update, record, patch, mark, modal }} />
+          <Stacks {...{ db, edit, update, record, mark, modal }} />
         )}
         {page === "Analysis" && <Analysis db={db} day={day} />}
         {page === "Settings" && (

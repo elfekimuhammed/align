@@ -79,11 +79,24 @@ try {
     "true",
   );
   await click("Stacks");
-  await click("Insert");
+  // The stack was finished from Today, so every habit is ticked.
+  await page.getByText("✓ Stack done").waitFor();
+  await click("Edit");
+  await click("+ Add habit");
+  // Reuse a commitment as a habit: one tap does both.
+  await page.getByRole("button", { name: /^Exercise/ }).click();
+  await click("+ Add habit");
   await page.getByLabel("Habit", { exact: true }).fill("Water");
   await click("Save habit");
-  await click("Later");
-  await click("Mark done");
+  await click("Done editing");
+  // A new habit reopens the stack; ticking it finishes it again.
+  await click("Done: Water");
+  await page.getByText("✓ Stack done").waitFor();
+  await click("Undo Exercise");
+  await click("Today");
+  await page.getByText("0 of 4 this week").waitFor();
+  await click("Stacks");
+  await click("Done: Exercise");
   await page.reload();
   await click("Analysis");
   await page.locator(".hud-big b", { hasText: "5.00" }).waitFor();

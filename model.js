@@ -106,12 +106,20 @@ export function validate(db) {
             x.minutes >= 0 &&
             x.minutes <= 1440)) &&
         list(x.week, (n) => Number.isInteger(n) && n >= 0 && n < 7) &&
+        (x.feeds == null || list(x.feeds, (m) => typeof m === "string")) &&
         typeof x.start === "string",
     ) &&
     list(
       db.stacks,
       (s) =>
-        item(s) && list(s.steps, (x) => item(x) && Number.isFinite(x.minutes)),
+        item(s) &&
+        list(
+          s.steps,
+          (x) =>
+            item(x) &&
+            Number.isFinite(x.minutes) &&
+            (x.ref == null || typeof x.ref === "string"),
+        ),
     ) &&
     list(
       db.rules ?? [],
@@ -194,8 +202,82 @@ export function fmtMin(m) {
     r = m % 60;
   return [h ? h + " h" : "", r ? r + " min" : ""].filter(Boolean).join(" ");
 }
-export const stackMinutes = (s) =>
-  s.steps.reduce((sum, x) => sum + (x.minutes || 0), 0);
+// A habit in a stack can be one of your commitments (x.ref): it then takes
+// that commitment's name and time, and shares its Done.
+export function stepOf(db, x) {
+  const c = x.ref && db.commitments.find((y) => y.id === x.ref);
+  return c ? { ...x, name: c.name, minutes: c.minutes || 0, linked: c } : x;
+}
+// Pass db to count linked commitments' time; leave it out to count only the
+// stack's own habits (what the day's plan adds on top of commitments).
+export const stackMinutes = (s, db) =>
+  s.steps.reduce((sum, x) => sum + ((db ? stepOf(db, x) : x).minutes || 0), 0);
+// A linked habit is done exactly when its commitment is.
+export function stepDone(db, row, x) {
+  const c = x.ref && db.commitments.find((y) => y.id === x.ref);
+  return c ? isDone(c, row.actual?.[c.id]) : !!row.done?.[x.id];
+}
+// A stack with habits is done when all of them are.
+export const stackDone = (db, row, s) =>
+  s.steps.length
+    ? s.steps.every((x) => stepDone(db, row, x))
+    : !!row.done?.[s.id];
+// One Done / Undo tap on a commitment, a stack or one habit in a stack.
+// Commitments, the habits linked to them and their stacks move together.
+// Returns the day's new { actual, done } and a log entry per item that flipped.
+export function tap(db, row, kind, id, done, stackId) {
+  const actual = { ...row.actual },
+    marks = { ...row.done },
+    touched = new Set();
+  const commit = (cid) => {
+    const c = db.commitments.find((y) => y.id === cid);
+    if (!c) return;
+    if (done) actual[cid] = c.target;
+    else delete actual[cid];
+    for (const s of db.stacks)
+      for (const x of s.steps)
+        if (x.ref === cid) {
+          marks[x.id] = done;
+          touched.add(s);
+        }
+  };
+  if (kind === "commitment") commit(id);
+  else {
+    const s = db.stacks.find((y) => y.id === (kind === "stack" ? id : stackId));
+    if (!s) return { actual, done: marks, events: [] };
+    const steps =
+      kind === "stack" ? s.steps : s.steps.filter((x) => x.id === id);
+    if (kind === "stack") marks[s.id] = done;
+    touched.add(s);
+    for (const x of steps) {
+      marks[x.id] = done;
+      if (x.ref) commit(x.ref);
+    }
+  }
+  for (const s of touched)
+    if (s.steps.length)
+      marks[s.id] = s.steps.every((x) =>
+        stepDone(db, { actual, done: marks }, x),
+      );
+  const events = [];
+  for (const c of db.commitments) {
+    const was = isDone(c, row.actual?.[c.id]),
+      now = isDone(c, actual[c.id]);
+    if (was !== now)
+      events.push({ kind: "commitment", id: c.id, name: c.name, done: now });
+  }
+  for (const s of db.stacks)
+    if (stackDone(db, row, s) !== stackDone(db, { actual, done: marks }, s))
+      events.push({
+        kind: "stack",
+        id: s.id,
+        name: s.name,
+        done: stackDone(db, { actual, done: marks }, s),
+      });
+  // The item tapped is logged first.
+  events.sort((a, b) => (b.id === id) - (a.id === id));
+  return { actual, done: marks, events };
+}
 // A stack and its habits share one "done" state: finishing the stack ticks
 // every habit, and ticking the last habit finishes the stack.
 export function stackMark(row, stack, done) {
