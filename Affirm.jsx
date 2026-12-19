@@ -1,46 +1,33 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Field from "./Field";
 import { colorOf } from "./colors";
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const PAUSE = 10; // ticks between the tenet's name and its affirmation
 
-// A quiet, full-screen exercise: each tenet is written out, then its
-// affirmation, and a tap brings the next one in. One counter drives the
-// typing and is reset in the same tap that changes the tenet, so a tap
-// never lands on the previous tenet's state.
+// One page that builds up: each tap adds the next tenet below the ones
+// already read. Earlier blocks dim; the newest glows. At the end they all
+// light up together, like a manifesto.
 export function Affirm({ db, colors, close, checkIn }) {
   const tenets = db.tenets.filter((t) => !t.archived),
-    motion = db.motion && !still(),
-    [step, setStep] = useState(-1),
-    [typed, setTyped] = useState(0),
-    t = tenets[step],
-    color = t ? colorOf(db, t.id) : "var(--c1)",
-    name = t?.name || "",
-    detail = t?.detail || "",
-    total = name.length + (detail ? PAUSE + detail.length : 0),
-    shown = motion ? typed : total;
-  useEffect(() => {
-    if (!t || !motion) return;
-    const id = setInterval(() => setTyped((n) => (n >= total ? n : n + 1)), 42);
-    return () => clearInterval(id);
-  }, [step, motion, total]);
-  const title = name.slice(0, shown),
-    titled = shown >= name.length,
-    line = detail.slice(0, Math.max(0, shown - name.length - PAUSE)),
-    lined = shown >= total;
-  const done = step >= tenets.length;
-  const ready = !t || lined;
+    [shown, setShown] = useState(0),
+    done = shown >= tenets.length,
+    end = useRef(null);
   const advance = () => {
-    if (t && !lined) return setTyped(total);
-    if (done) return;
-    setTyped(0);
-    setStep(step + 1);
+    if (!done) {
+      setShown(shown + 1);
+      navigator.vibrate?.(12);
+    }
   };
+  useEffect(() => {
+    end.current?.scrollIntoView({
+      behavior: db.motion && !still() ? "smooth" : "auto",
+      block: "end",
+    });
+  }, [shown]);
   useEffect(() => {
     const key = (e) => {
       if (e.key === "Escape") close();
-      else if (e.key === " " || e.key === "Enter" || e.key === "ArrowRight") {
+      else if (e.key === " " || e.key === "Enter" || e.key === "ArrowDown") {
         e.preventDefault();
         advance();
       }
@@ -50,82 +37,63 @@ export function Affirm({ db, colors, close, checkIn }) {
   });
   return (
     <div
-      className="affirm"
+      className={done ? "affirm complete" : "affirm"}
       role="dialog"
       aria-modal="true"
       aria-label="Affirmations"
-      style={{ "--tone": color }}
     >
       <Field colors={colors} motion={db.motion} />
       <div className="affirm-top">
         <small>
-          {done
-            ? "Complete"
-            : step < 0
-              ? "Affirmations"
-              : num(step) + " / " + num(tenets.length - 1)}
+          Affirmations · {Math.min(shown, tenets.length)} / {tenets.length}
         </small>
         <button aria-label="Close affirmations" onClick={close}>
           ✕
         </button>
       </div>
-      <div className="affirm-stage" onClick={advance}>
-        {step < 0 && (
-          <div className="affirm-card" key="intro">
-            <small>{db.name ? "Breathe in, " + db.name : "Breathe in"}</small>
-            <h2>Read each tenet slowly. Let it land before you move on.</h2>
+      <div className="affirm-scroll" onClick={advance}>
+        <div className="affirm-persona">
+          {db.name && <small>{db.name}</small>}
+          <h2>{db.persona || "Read slowly. Let each one land."}</h2>
+        </div>
+        {tenets.slice(0, shown).map((t, i) => (
+          <div
+            key={t.id}
+            className={
+              i === shown - 1 && !done ? "affirm-block new" : "affirm-block"
+            }
+            style={{ "--tone": colorOf(db, t.id) }}
+          >
+            <small>Tenet {num(i)}</small>
+            <h3>{t.name}</h3>
+            {t.detail && <p>{t.detail}</p>}
           </div>
-        )}
-        {t && (
-          <div className="affirm-card" key={t.id}>
-            <small>Tenet {num(step)}</small>
-            <h2 className="typed">
-              {title}
-              {!titled && <i className="caret" />}
-            </h2>
-            {t.detail && (
-              <p className="typed">
-                {line}
-                {titled && !lined && <i className="caret" />}
-              </p>
-            )}
+        ))}
+        {!done && (
+          <div className="affirm-next" aria-hidden="true">
+            {num(shown)}
           </div>
         )}
         {done && (
-          <div className="affirm-card" key="end">
-            <small>{tenets.length} tenets read</small>
-            <h2>
-              {db.name ? "You're aligned, " + db.name + "." : "You're aligned."}
-            </h2>
+          <div className="affirm-end">
+            <button
+              className="primary"
+              onClick={(e) => {
+                e.stopPropagation();
+                checkIn();
+              }}
+            >
+              Start check-in
+            </button>
           </div>
         )}
+        <div ref={end} />
       </div>
-      <div className="affirm-bar">
-        <div className="affirm-dots" aria-hidden="true">
-          {tenets.map((x, i) => (
-            <i
-              key={x.id}
-              data-on={i <= step || undefined}
-              style={{ background: i <= step ? colorOf(db, x.id) : undefined }}
-            />
-          ))}
-        </div>
-        {done ? (
-          <button className="primary" onClick={checkIn}>
-            Start check-in
-          </button>
-        ) : (
-          <button className="primary" onClick={advance}>
-            {step < 0
-              ? "Begin"
-              : !ready
-                ? "Show all"
-                : step === tenets.length - 1
-                  ? "Finish"
-                  : "Next tenet"}
-          </button>
-        )}
-      </div>
+      {!done && (
+        <button className="affirm-tap" onClick={advance}>
+          {shown ? "Next" : "Begin"} <i aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

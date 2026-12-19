@@ -9,6 +9,13 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
   <application android:icon="@mipmap/align" android:roundIcon="@mipmap/align" android:allowBackup="false" android:label="ALIGN" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+    <receiver android:name=".AlignWidget" android:exported="true" android:label="ALIGN today">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_widget_info"/>
+    </receiver>
+    <receiver android:name=".WidgetTap" android:exported="false"/>
     <service android:name=".WorkMonitor" android:exported="false" android:foregroundServiceType="location"/>
     <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
       <intent-filter>

@@ -16,6 +16,8 @@ import "./style.css";
 import Field from "./Field";
 import { colorOf, UNLINKED } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
+import WeeklyChart from "./Chart";
+import { widgetState, applyWidget } from "./widget";
 import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
   initial,
@@ -27,6 +29,11 @@ import {
   score,
   avg,
   scheduled,
+  due,
+  isDone,
+  weekCount,
+  weekStart,
+  weighted,
   reorder,
   compare,
 } from "./model";
@@ -42,6 +49,12 @@ const key = "align.personal.v1",
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const toggle = (a, x) => (a.includes(x) ? a.filter((v) => v !== x) : [...a, x]);
 const num = (x) => String(x + 1).padStart(2, "0");
+const often = (c) =>
+  c.perWeek
+    ? c.perWeek + "× a week"
+    : c.week.length === 7
+      ? "Daily"
+      : days.filter((_, i) => c.week.includes(i)).join(" ");
 const display = (d) =>
   new Date(d + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "long",
@@ -192,8 +205,8 @@ function Editor({ type, item, db, save, close }) {
       tags: [],
       ...(type === "commitments"
         ? {
-            target: 30,
-            unit: "min",
+            target: 1,
+            unit: "times",
             start: dateKey(),
             week: [0, 1, 2, 3, 4, 5, 6],
           }
@@ -204,10 +217,7 @@ function Editor({ type, item, db, save, close }) {
   const change = (patch) => set({ ...x, ...patch });
   const [error, warn] = useState("");
   const tags = ["points", "commitments"].includes(type);
-  const locked =
-    type === "commitments" &&
-    item &&
-    Object.values(db.days).some((d) => d.actual?.[x.id] != null);
+  const freq = x.perWeek ? "week" : x.week?.length === 7 ? "daily" : "days";
   return (
     <form
       onSubmit={(e) => {
@@ -227,7 +237,9 @@ function Editor({ type, item, db, save, close }) {
         save({
           ...x,
           name: x.name.trim(),
-          ...(type === "commitments" ? { target: Number(x.target) } : {}),
+          ...(type === "commitments"
+            ? { target: Number(x.target), perWeek: x.perWeek || undefined }
+            : {}),
         });
       }}
     >
@@ -270,70 +282,73 @@ function Editor({ type, item, db, save, close }) {
       </label>
       {type === "commitments" && (
         <>
-          <div className="row">
-            <label>
-              Target
-              <input
-                type="number"
-                min="1"
-                max="1000000"
-                required
-                disabled={locked}
-                value={x.target}
-                onChange={(e) => change({ target: e.target.value })}
-              />
-            </label>
-            <label>
-              Unit
-              <select
-                disabled={locked}
-                value={x.unit}
-                onChange={(e) => change({ unit: e.target.value })}
-              >
-                {[
-                  "min",
-                  "times",
-                  "pages",
-                  "reps",
-                  "km",
-                  "steps",
-                  "sessions",
-                ].map((u) => (
-                  <option key={u}>{u}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <label>
-            From
-            <input
-              disabled={locked}
-              type="date"
-              required
-              value={x.start}
-              onChange={(e) => change({ start: e.target.value })}
-            />
-          </label>
-          <label>Repeat on</label>
-          <div className="choices">
-            {days.map((d, i) => (
+          <label>How often</label>
+          <div className="choices seg">
+            {[
+              ["daily", "Daily"],
+              ["days", "Some days"],
+              ["week", "Times / week"],
+            ].map(([k, label]) => (
               <button
-                disabled={locked}
-                className="chip"
                 type="button"
-                key={i}
-                aria-pressed={x.week.includes(i)}
-                onClick={() => change({ week: toggle(x.week, i) })}
+                key={k}
+                className="chip"
+                aria-pressed={freq === k}
+                onClick={() =>
+                  change(
+                    k === "daily"
+                      ? { week: [0, 1, 2, 3, 4, 5, 6], perWeek: undefined }
+                      : k === "days"
+                        ? {
+                            week: x.week.length === 7 ? [1, 3, 5] : x.week,
+                            perWeek: undefined,
+                          }
+                        : {
+                            week: [0, 1, 2, 3, 4, 5, 6],
+                            perWeek: x.perWeek || 3,
+                          },
+                  )
+                }
               >
-                {d}
+                {label}
               </button>
             ))}
           </div>
-          {locked && (
-            <p>
-              To keep past targets accurate, archive this commitment and create
-              a new one to change its schedule or goal.
-            </p>
+          {freq === "days" && (
+            <div className="choices">
+              {days.map((d, i) => (
+                <button
+                  className="chip"
+                  type="button"
+                  key={i}
+                  aria-pressed={x.week.includes(i)}
+                  onClick={() => change({ week: toggle(x.week, i) })}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+          )}
+          {freq === "week" && (
+            <div className="stepper" role="group" aria-label="Times per week">
+              <button
+                type="button"
+                aria-label="Fewer"
+                disabled={x.perWeek <= 1}
+                onClick={() => change({ perWeek: x.perWeek - 1 })}
+              >
+                −
+              </button>
+              <b>{x.perWeek}×</b>
+              <button
+                type="button"
+                aria-label="More"
+                disabled={x.perWeek >= 7}
+                onClick={() => change({ perWeek: x.perWeek + 1 })}
+              >
+                +
+              </button>
+            </div>
           )}
         </>
       )}
@@ -416,11 +431,7 @@ function Library({ db, update, edit, type, setType }) {
           <p>{x.detail}</p>
           {type === "commitments" && (
             <p>
-              {x.target} {x.unit} ·{" "}
-              {x.week.length === 7
-                ? "Daily"
-                : days.filter((_, i) => x.week.includes(i)).join(", ")}{" "}
-              · From {x.start}
+              {often(x)} · From {x.start}
             </p>
           )}
           <small>
@@ -500,45 +511,6 @@ function Library({ db, update, edit, type, setType }) {
     </Panel>
   );
 }
-function Log({ c, value, save, close }) {
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(Number(e.target.amount.value));
-      }}
-    >
-      <h2>{c.name}</h2>
-      <p>
-        Target · {c.target} {c.unit}
-      </p>
-      <label>
-        Actual {c.unit}
-        <input
-          autoFocus
-          required
-          type="number"
-          min="0"
-          max="1000000"
-          step="any"
-          name="amount"
-          defaultValue={value}
-        />
-      </label>
-      <div className="row footer">
-        <button type="button" onClick={close}>
-          Cancel
-        </button>
-        {value != null && (
-          <button type="button" onClick={() => save(undefined)}>
-            Clear
-          </button>
-        )}
-        <button className="primary">Save progress</button>
-      </div>
-    </form>
-  );
-}
 function Today({
   status,
   db,
@@ -560,7 +532,7 @@ function Today({
     ratings = record.ratings || {},
     rated = measures.filter((x) => score(ratings[x.id])).length;
   const commitments = db.commitments.filter(
-    (c) => scheduled(c, day) || record.actual?.[c.id] != null,
+    (c) => due(c, day) || record.actual?.[c.id] != null,
   );
   function put(field, id, v) {
     const next = { ...record[field] };
@@ -585,6 +557,92 @@ function Today({
       {started < 4 && <Setup db={db} edit={edit} nav={nav} />}
       <div className="grid">
         <div>
+          <Panel
+            title="Commitments"
+            action={
+              <button onClick={() => manage("commitments")}>Manage</button>
+            }
+          >
+            {[
+              ["Today", commitments.filter((c) => !c.perWeek)],
+              ["This week", commitments.filter((c) => c.perWeek)],
+            ].map(
+              ([group, list]) =>
+                list.length > 0 && (
+                  <div className="cgroup" key={group}>
+                    <h4>{group}</h4>
+                    {list.map((c) => {
+                      const done = isDone(c, record.actual?.[c.id]),
+                        count = c.perWeek ? weekCount(db, c, day) : 0;
+                      return (
+                        <article className="commit" key={c.id}>
+                          <div>
+                            <h3>{c.name}</h3>
+                            <small>
+                              {c.perWeek
+                                ? count + " of " + c.perWeek + " this week"
+                                : often(c)}
+                            </small>
+                            {c.perWeek && (
+                              <span className="quota" aria-hidden="true">
+                                {Array.from({ length: c.perWeek }, (_, i) => (
+                                  <i key={i} data-on={i < count || undefined} />
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            className={done ? "chip" : "chip go"}
+                            aria-pressed={done}
+                            aria-label={(done ? "Undo " : "Done: ") + c.name}
+                            onClick={() =>
+                              put("actual", c.id, done ? undefined : c.target)
+                            }
+                          >
+                            {done
+                              ? "✓ Done"
+                              : c.perWeek && count >= c.perWeek
+                                ? "Met · again?"
+                                : "Done"}
+                          </button>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ),
+            )}
+            {!commitments.length && <p>Nothing due today.</p>}
+          </Panel>
+          {db.stacks.length > 0 && (
+            <Panel
+              title="Stacks"
+              action={<button onClick={() => nav("Stacks")}>Edit</button>}
+            >
+              {db.stacks.map((st) => {
+                const done = !!record.done?.[st.id];
+                return (
+                  <article className="commit" key={st.id}>
+                    <div>
+                      <h3>{st.name}</h3>
+                      <small>
+                        {st.steps.map((x) => x.name).join(" · ") || st.detail}
+                      </small>
+                    </div>
+                    <button
+                      className={done ? "chip" : "chip go"}
+                      aria-pressed={done}
+                      aria-label={(done ? "Undo " : "Done: ") + st.name}
+                      onClick={() =>
+                        patch({ done: { ...record.done, [st.id]: !done } })
+                      }
+                    >
+                      {done ? "✓ Done" : "Done"}
+                    </button>
+                  </article>
+                );
+              })}
+            </Panel>
+          )}
           <Panel
             title="Daily measures"
             action={<button onClick={() => manage("points")}>Customize</button>}
@@ -667,108 +725,6 @@ function Today({
               <button onClick={() => edit("tenets")}>Add a tenet</button>
             )}
           </Panel>
-          <Panel
-            title="Commitments"
-            action={
-              <button onClick={() => manage("commitments")}>Manage</button>
-            }
-          >
-            {commitments.map((c) => {
-              const v = record.actual?.[c.id];
-              return (
-                <article key={c.id}>
-                  <h3>{c.name}</h3>
-                  <p>{getTags(db, c)}</p>
-                  <div className="row">
-                    <small>
-                      {v ?? "—"} / {c.target} {c.unit}
-                    </small>
-                    <button
-                      onClick={() =>
-                        modal(
-                          <Log
-                            c={c}
-                            value={v}
-                            close={() => modal(null)}
-                            save={(n) => {
-                              put("actual", c.id, n);
-                              modal(null);
-                            }}
-                          />,
-                        )
-                      }
-                    >
-                      Log actual
-                    </button>
-                    <button
-                      className="chip"
-                      aria-pressed={v >= c.target}
-                      onClick={() => {
-                        if (
-                          v == null ||
-                          confirm(
-                            "Replace the logged amount of " +
-                              v +
-                              " " +
-                              c.unit +
-                              "?",
-                          )
-                        )
-                          put(
-                            "actual",
-                            c.id,
-                            v >= c.target ? undefined : c.target,
-                          );
-                      }}
-                    >
-                      {v >= c.target ? "Done" : "Mark done"}
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-            {!commitments.length && (
-              <p>No commitments scheduled for this day.</p>
-            )}
-          </Panel>
-          {db.stacks.length > 0 && (
-            <Panel
-              title="Stacks"
-              action={<button onClick={() => nav("Stacks")}>Open</button>}
-            >
-              {db.stacks.map((st) => (
-                <article key={st.id}>
-                  <div className="row">
-                    <h3>{st.name}</h3>
-                    <small>
-                      {st.steps.filter((x) => record.done?.[x.id]).length} /{" "}
-                      {st.steps.length} done
-                    </small>
-                  </div>
-                  {st.detail && <p>{st.detail}</p>}
-                  <div className="choices">
-                    {st.steps.map((x) => (
-                      <button
-                        key={x.id}
-                        className="chip"
-                        aria-pressed={!!record.done?.[x.id]}
-                        onClick={() =>
-                          patch({
-                            done: {
-                              ...record.done,
-                              [x.id]: !record.done?.[x.id],
-                            },
-                          })
-                        }
-                      >
-                        {x.name}
-                      </button>
-                    ))}
-                  </div>
-                </article>
-              ))}
-            </Panel>
-          )}
         </div>
       </div>
     </>
@@ -946,270 +902,122 @@ function Stacks({ db, edit, update, record, patch, modal }) {
     </Panel>
   );
 }
-const signed = (n) => (n > 0 ? "+" : "") + n.toFixed(1);
-// A big outlined numeral in the tenet's colour.
-function Score({ value, small }) {
-  return (
-    <b className={small ? "score-num small" : "score-num"}>
-      {value == null ? "—" : value.toFixed(1)}
-    </b>
-  );
-}
-// Five blocks, filled to the average; the last one partly.
-function Meter({ value }) {
-  return (
-    <span
-      className="meter"
-      role="img"
-      aria-label={value == null ? "No ratings" : value.toFixed(1) + " of 5"}
-    >
-      {[0, 1, 2, 3, 4].map((i) => (
-        <i key={i}>
-          <i
-            style={{
-              width: Math.max(0, Math.min(1, (value ?? 0) - i)) * 100 + "%",
-            }}
-          />
-        </i>
-      ))}
-    </span>
-  );
-}
-// Rising, steady or slipping against the previous period, in words.
-function Trend({ value, period, bare }) {
-  const word =
-    value == null
-      ? "New"
-      : value > 0.2
-        ? "Rising"
-        : value < -0.2
-          ? "Slipping"
-          : "Steady";
-  return (
-    <span className={"trend-word " + word.toLowerCase()}>
-      {word}
-      {value != null && " " + signed(value)}
-      {!bare && value != null && " vs previous " + period + " days"}
-    </span>
-  );
-}
-function Analysis({ db, day, go }) {
-  const [period, set] = useState(7),
-    [open, choose] = useState(null);
-  const dates = Array.from({ length: period }, (_, i) =>
-      shift(day, i - period + 1),
-    ),
-    prior = Array.from({ length: period }, (_, i) =>
-      shift(day, i - 2 * period + 1),
-    );
+const fmtShort = (d) =>
+  new Date(d + "T12:00:00").toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+function Analysis({ db, day }) {
+  const [period, set] = useState(90);
+  const start =
+      period === "YTD" ? day.slice(0, 4) + "-01-01" : shift(day, 1 - period),
+    len =
+      Math.round(
+        (new Date(day + "T12:00:00") - new Date(start + "T12:00:00")) / 864e5,
+      ) + 1,
+    dates = Array.from({ length: len }, (_, i) => shift(start, i)),
+    prior = Array.from({ length: len }, (_, i) => shift(start, i - len));
   const ratingsOf = (points, days) =>
     days.flatMap((d) =>
       points.map((p) => db.days[d]?.ratings?.[p.id]).filter(score),
     );
-  const linked = (p) =>
-    p.tags.some((t) => db.tenets.some((x) => x.id === t && active(x)));
-  const summarize = (t, pts) => {
-    const now = ratingsOf(pts, dates),
-      before = ratingsOf(pts, prior);
+  // Weeks (Monday start) that overlap the period.
+  const weeks = [];
+  for (let w = weekStart(start); w <= day; w = shift(w, 7))
+    weeks.push(
+      Array.from({ length: 7 }, (_, i) => shift(w, i)).filter(
+        (d) => d >= start && d <= day,
+      ),
+    );
+  const tenets = db.tenets.filter(active).map((t) => {
+    const pts = db.points.filter((p) => p.tags.includes(t.id)),
+      now = ratingsOf(pts, dates),
+      usual = avg(now) ?? 3;
     return {
       ...t,
-      pts,
-      n: now.length,
+      color: colorOf(db, t.id),
       mean: avg(now),
-      prior: before.length >= 3 ? avg(before) : null,
-      delta:
-        now.length >= 3 && before.length >= 3 ? avg(now) - avg(before) : null,
+      n: now.length,
+      values: weeks.map((w) => weighted(ratingsOf(pts, w), usual)),
     };
-  };
-  const groups = db.tenets.filter(active).map((t) =>
-    summarize(
-      { ...t, color: colorOf(db, t.id) },
-      db.points.filter((p) => p.tags.includes(t.id)),
-    ),
-  );
-  const loose = db.points.filter((p) => active(p) && !linked(p));
-  if (loose.length)
-    groups.push(
-      summarize({ id: "", name: "Unlinked", color: UNLINKED }, loose),
-    );
-  const all = ratingsOf(db.points, dates);
-  const scored = groups.filter((g) => g.n >= 3).sort((a, b) => b.mean - a.mean);
-  const best = scored[0],
-    low = scored.length > 1 ? scored[scored.length - 1] : null;
-  const chips = (
-    <div className="choices">
-      {[7, 30, 90].map((n) => (
-        <button
-          key={n}
-          className="chip"
-          aria-pressed={n === period}
-          onClick={() => set(n)}
-        >
-          {n} days
-        </button>
-      ))}
-    </div>
-  );
-  const g = groups.find((x) => x.id === open);
-  if (g) {
-    const measures = g.pts
-      .map((p) => summarize(p, [p]))
-      .filter((m) => active(m) || m.n);
-    const commits = (
-      g.id ? db.commitments.filter((c) => c.tags.includes(g.id)) : []
-    ).map((c) => {
-      const due = dates.filter(
-        (d) => scheduled(c, d) || db.days[d]?.actual?.[c.id] != null,
-      );
-      const logs = due
-        .map((d) => db.days[d]?.actual?.[c.id])
-        .filter(Number.isFinite);
-      return {
-        c,
-        met: logs.filter((v) => v >= c.target).length,
-        partial: logs.filter((v) => v > 0 && v < c.target).length,
-        missed: logs.filter((v) => v === 0).length,
-        unlogged: due.length - logs.length,
-      };
-    });
-    const weakest = measures
-      .filter((m) => m.n >= 3)
-      .sort((a, b) => a.mean - b.mean)[0];
-    return (
-      <>
-        <div className="row filters">
-          <button onClick={() => choose(null)}>← All tenets</button>
-          {chips}
-        </div>
-        <section className="focus" style={{ "--tone": g.color }}>
-          <div className="focus-head">
-            <Score value={g.mean} />
-            <div>
-              <h2>{g.name}</h2>
-              <Trend value={g.delta} period={period} />
-            </div>
-          </div>
-          {g.detail && <blockquote>{g.detail}</blockquote>}
-          <p>
-            {g.n
-              ? "Average " +
-                g.mean.toFixed(2) +
-                " / 5 from " +
-                g.n +
-                " ratings."
-              : "No ratings in this period."}
-            {weakest && weakest.mean < 4
-              ? " Lowest: " + weakest.name + "."
-              : ""}
-          </p>
-          {measures.map((m) => (
-            <article className="score-row" key={m.id}>
-              <Score value={m.mean} small />
-              <div>
-                <h3>{m.name}</h3>
-                <Meter value={m.mean} />
-                <small>
-                  {m.n} days rated · <Trend value={m.delta} bare />
-                </small>
-              </div>
-            </article>
-          ))}
-          {commits.map((x) => (
-            <article key={x.c.id}>
-              <div className="row">
-                <h3>{x.c.name}</h3>
-                <small>
-                  {x.c.target} {x.c.unit}
-                </small>
-              </div>
-              <div
-                className="split"
-                role="img"
-                aria-label={`${x.met} met, ${x.partial} partial, ${x.missed} missed, ${x.unlogged} unlogged`}
-              >
-                {[
-                  ["met", x.met],
-                  ["partial", x.partial],
-                  ["missed", x.missed],
-                  ["unlogged", x.unlogged],
-                ].map(
-                  ([k, n]) =>
-                    n > 0 && (
-                      <i key={k} className={k} style={{ flexGrow: n }} />
-                    ),
-                )}
-              </div>
-              <p>
-                {x.met} met · {x.partial} partial · {x.missed} missed ·{" "}
-                {x.unlogged} unlogged
-              </p>
-            </article>
-          ))}
-          {!measures.length && !commits.length && (
-            <p>
-              Link measures or commitments to {g.name} in Library to see them
-              here.
-            </p>
-          )}
-        </section>
-      </>
-    );
-  }
+  });
+  const all = ratingsOf(db.points, dates),
+    before = ratingsOf(db.points, prior),
+    mean = avg(all),
+    delta = all.length >= 3 && before.length >= 3 ? mean - avg(before) : null,
+    label = period === "YTD" ? "year to date" : period + " days";
   return (
     <>
-      <div className="row filters">{chips}</div>
-      <p className="headline">
-        {all.length
-          ? "Average " +
-            avg(all).toFixed(2) +
-            " / 5 across " +
-            all.length +
-            " ratings."
-          : "Rate a measure to start your history."}{" "}
-        {best && low && best.id !== low.id
-          ? best.name +
-            " is strongest; " +
-            low.name +
-            " needs the most attention."
-          : best
-            ? best.name + " is leading."
-            : groups.length
-              ? "Each tenet needs three ratings to compare."
-              : ""}
-      </p>
-      {groups.length > 0 ? (
-        <section>
-          <div className="row">
-            <h2>Tenets</h2>
-            <small>Tap one for detail</small>
-          </div>
-          <div className="score-grid">
-            {groups.map((t) => (
-              <button
-                key={t.id || "unlinked"}
-                className="score-card"
-                aria-label={"Open " + t.name}
-                style={{ "--tone": t.color }}
-                onClick={() => choose(t.id)}
-              >
-                <Score value={t.mean} />
-                <h3>{t.name}</h3>
-                <Meter value={t.mean} />
-                <small>
-                  <Trend value={t.delta} bare /> · {t.n} ratings
-                </small>
-              </button>
+      <div className="choices seg periods">
+        {[7, 30, 90, "YTD"].map((n) => (
+          <button
+            key={n}
+            className="chip"
+            aria-pressed={n === period}
+            onClick={() => set(n)}
+          >
+            {n === "YTD" ? "YTD" : n + "D"}
+          </button>
+        ))}
+      </div>
+      <div className="hud">
+        <div className="row hud-head">
+          <h2>Weighted average · {label}</h2>
+          <small>{all.length} ratings</small>
+        </div>
+        <div className="hud-big">
+          <b>{mean == null ? "—" : mean.toFixed(2)}</b>
+          {delta != null && (
+            <small className={delta >= 0 ? "up" : "down"}>
+              {delta >= 0 ? "▲ +" : "▼ "}
+              {delta.toFixed(2)} vs previous{" "}
+              {period === "YTD" ? "period" : label}
+            </small>
+          )}
+        </div>
+        {tenets.length > 0 && (
+          <div className="hud-grid">
+            {tenets.map((t) => (
+              <div key={t.id}>
+                <span>
+                  <i style={{ background: t.color, color: t.color }} />
+                  {t.name}
+                </span>
+                <b style={{ color: t.color }}>
+                  {t.mean == null ? "—" : t.mean.toFixed(2)}
+                </b>
+              </div>
             ))}
           </div>
-        </section>
-      ) : (
-        <p>Add a tenet in Library to see how it is going.</p>
+        )}
+        {!all.length && <p>Rate a measure on Today to start your history.</p>}
+      </div>
+      {tenets.length > 0 && (
+        <div className="hud">
+          <div className="row hud-head">
+            <h2>Weekly score</h2>
+            <small>{weeks.length} weeks</small>
+          </div>
+          {weeks.length > 1 && tenets.some((t) => t.n) ? (
+            <WeeklyChart
+              series={tenets}
+              first={fmtShort(weekStart(start))}
+              last={fmtShort(weekStart(day))}
+            />
+          ) : (
+            <p>
+              {weeks.length > 1
+                ? "Link measures to your tenets and rate them to see the trend."
+                : "Pick 30D or longer to see the weekly trend."}
+            </p>
+          )}
+        </div>
       )}
       <SignalAnalysis
         {...{
           dates,
           db,
-          rows: db.points.filter(active).map((x) => stats(db, x, day, period)),
+          rows: db.points.filter(active).map((x) => stats(db, x, day, len)),
         }}
       />
     </>
@@ -1255,6 +1063,16 @@ function Settings({ status, db, update, replace, hue }) {
             onChange={(e) => update("name", e.target.value)}
           />
         </label>
+        <label>
+          Persona line
+          <input
+            value={db.persona || ""}
+            maxLength={120}
+            placeholder="Calm, curious, relentless."
+            onChange={(e) => update("persona", e.target.value)}
+          />
+        </label>
+        <p>Shown at the top of your affirmations.</p>
       </Panel>
       <TrackingSettings status={status} />
       <Panel title="Appearance">
@@ -1356,6 +1174,23 @@ function App() {
       warn(true);
     }
   }, [db]);
+  // Keep the home-screen widget current, and apply taps made on it.
+  useEffect(() => {
+    if (db && window.AlignNative?.widget)
+      window.AlignNative.widget(JSON.stringify(widgetState(db, today)));
+  }, [db, today]);
+  useEffect(() => {
+    window.alignWidgetSync = () => {
+      let queue = [];
+      try {
+        queue = JSON.parse(window.AlignNative?.takeWidgetQueue?.() || "[]");
+      } catch {}
+      if (Array.isArray(queue) && queue.length)
+        set((prev) => prev && queue.reduce(applyWidget, prev));
+    };
+    window.alignWidgetSync();
+    return () => delete window.alignWidgetSync;
+  }, []);
   useEffect(() => {
     if (db?.rules?.some((r) => r.auto && !r.paused))
       set((prev) => runRules(prev, today, status));
@@ -1563,16 +1398,7 @@ function App() {
         {page === "Stacks" && (
           <Stacks {...{ db, edit, update, record, patch, modal }} />
         )}
-        {page === "Analysis" && (
-          <Analysis
-            db={db}
-            day={day}
-            go={(d) => {
-              select(d === today ? "" : d);
-              go("Today");
-            }}
-          />
-        )}
+        {page === "Analysis" && <Analysis db={db} day={day} />}
         {page === "Settings" && (
           <Settings
             status={status}

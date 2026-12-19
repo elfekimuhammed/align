@@ -90,7 +90,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (web != null) web.evaluateJavascript("window.refreshAlign?.()", null);
+        if (web != null) {
+            web.evaluateJavascript("window.refreshAlign?.()", null);
+            web.evaluateJavascript("window.alignWidgetSync?.()", null);
+        }
     }
 
     @Override protected void onDestroy() {
@@ -155,6 +158,14 @@ public class MainActivity extends Activity {
             });
         }
 
+
+        @JavascriptInterface public void widget(String json) {
+            AlignWidget.save(MainActivity.this, json);
+        }
+
+        @JavascriptInterface public String takeWidgetQueue() {
+            return AlignWidget.take(MainActivity.this);
+        }
 
         @JavascriptInterface public void backup(final String json) {
             runOnUiThread(new Runnable() {
