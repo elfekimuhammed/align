@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { sample } from "./fixture.js";
 import { dateKey } from "./model.js";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
@@ -10,6 +11,10 @@ try {
   page.setDefaultTimeout(4000);
   page.on("pageerror", (e) => console.error(e));
   page.on("dialog", (d) => d.accept());
+  await page.addInitScript((data) => {
+    if (!localStorage.getItem("align.personal.v1"))
+      localStorage.setItem("align.personal.v1", data);
+  }, JSON.stringify(sample()));
   await page.addInitScript((day) => {
     window.AlignNative = {
       refreshSignals: () =>
@@ -40,6 +45,7 @@ try {
   await click("Save corrections");
   await click("Refresh");
   await page.getByText("Edited · 67").waitFor();
+  await click("Library");
   await click("Automations");
   await click("New link");
   await page
@@ -49,6 +55,7 @@ try {
   await click("Approve");
   await click("Stacks");
   await page.getByText(/1 \/ 5 done/).waitFor();
+  await click("Library");
   await click("Automations");
   await click("Undo completion");
   await click("Unlink");
@@ -61,6 +68,7 @@ try {
   await page.getByLabel("Approval").selectOption("auto");
   await click("Allow automatic");
   await page.reload();
+  await click("Library");
   await click("Automations");
   await page.getByText("Completed", { exact: true }).waitFor();
   assert.ok(

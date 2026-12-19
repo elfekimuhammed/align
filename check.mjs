@@ -1,5 +1,6 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
+import { sample } from "./fixture.js";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   args: ["--no-sandbox"],
@@ -10,6 +11,10 @@ try {
   });
   page.setDefaultTimeout(2500);
   page.on("pageerror", (e) => console.error(e));
+  await page.addInitScript((data) => {
+    if (!localStorage.getItem("align.personal.v1"))
+      localStorage.setItem("align.personal.v1", data);
+  }, JSON.stringify(sample()));
   await page.goto("http://localhost:5173/dist/index.html");
   const click = (name) =>
     page.getByRole("button", { name, exact: true }).first().click();
@@ -58,7 +63,7 @@ try {
   await click("Mark done");
   await page.reload();
   await click("Analysis");
-  await page.getByLabel("Filter by tenet").selectOption({ label: "Health" });
+  await click("Open Health");
   await page.getByText(/1 partial/).waitFor();
   await page.getByText(/Average 5.00/).waitFor();
   await click("Today");

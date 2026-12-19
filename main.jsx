@@ -11,8 +11,11 @@ import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/space-grotesk/index.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
+import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./style.css";
-import Wave from "./Wave";
+import Field from "./Field";
+import { Bloom, Wave, Ring, colorOf, UNLINKED } from "./Bloom";
+import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
   initial,
   uid,
@@ -34,7 +37,7 @@ const key = "align.personal.v1",
     commitments: "Commitment",
     stacks: "Stack",
   },
-  tabs = ["Today", "Library", "Stacks", "Automations", "Analysis", "Settings"];
+  tabs = ["Today", "Library", "Stacks", "Analysis", "Settings"];
 const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const toggle = (a, x) => (a.includes(x) ? a.filter((v) => v !== x) : [...a, x]);
 const num = (x) => String(x + 1).padStart(2, "0");
@@ -51,6 +54,106 @@ const getTags = (db, x) =>
     .map((t) => t.name)
     .join("  /  ");
 const active = (x) => !x.archived;
+const ICONS = {
+  Today: (
+    <>
+      <rect x="5" y="5" width="14" height="14" />
+      <path d="M12 1v4M12 19v4M1 12h4M19 12h4" />
+      <rect
+        x="10"
+        y="10"
+        width="4"
+        height="4"
+        fill="currentColor"
+        stroke="none"
+      />
+    </>
+  ),
+  Library: (
+    <>
+      <rect x="3" y="3" width="5" height="18" />
+      <rect x="10" y="3" width="5" height="18" />
+      <path d="M17.6 4.4l3.6 1-3.9 15-3.6-1" />
+    </>
+  ),
+  Stacks: (
+    <>
+      <rect x="2" y="2" width="12" height="6" />
+      <rect x="6" y="9" width="12" height="6" />
+      <rect x="10" y="16" width="12" height="6" />
+    </>
+  ),
+  Automations: <path d="M13 2L4 14h7l-1 8 9-12h-7z" />,
+  Analysis: (
+    <>
+      <path d="M2 21h20" />
+      <rect x="4" y="12" width="4" height="6" />
+      <rect x="10" y="7" width="4" height="11" />
+      <rect x="16" y="3" width="4" height="15" />
+    </>
+  ),
+  Settings: (
+    <>
+      <path d="M2 6h20M2 12h20M2 18h20" />
+      <rect x="5" y="3" width="4" height="6" className="knob" />
+      <rect x="14" y="9" width="4" height="6" className="knob" />
+      <rect x="8" y="15" width="4" height="6" className="knob" />
+    </>
+  ),
+};
+const short = { Automations: "Auto" };
+function Icon({ name }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      {ICONS[name]}
+    </svg>
+  );
+}
+const plus = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+    <path d="M12 4v16M4 12h16" />
+  </svg>
+);
+function Setup({ db, edit, nav }) {
+  const steps = [
+    ["tenets", "Write a tenet", "A principle you hold yourself to."],
+    ["points", "Add a measure", "A question you rate 1 to 5 each day."],
+    [
+      "commitments",
+      "Set a commitment",
+      "A target you log, like 30 min of reading.",
+    ],
+    ["stacks", "Build a stack", "A chain of habits after a trigger."],
+  ];
+  const done = steps.filter(([k]) => db[k].some(active)).length;
+  return (
+    <Panel title="Get started" action={<small>Set up · {done} of 4</small>}>
+      <p>Nothing comes preloaded. Build the system you answer to.</p>
+      {steps.map(([k, title, detail], i) => {
+        const has = db[k].some(active);
+        return (
+          <article key={k} className={has ? "setup ready" : "setup"}>
+            <span className="numeral">{num(i)}</span>
+            <div>
+              <h3>{title}</h3>
+              <p>{has ? "Done. Add more any time." : detail}</p>
+            </div>
+            <button
+              className={i === done ? "primary square" : "chip square"}
+              aria-label={"New " + labels[k].toLowerCase()}
+              onClick={() => edit(k)}
+            >
+              {plus}
+            </button>
+          </article>
+        );
+      })}
+      <button onClick={() => nav("Settings")}>
+        Have a backup? Restore it in Settings
+      </button>
+    </Panel>
+  );
+}
 function Panel({ title, action, children }) {
   return (
     <section>
@@ -262,6 +365,32 @@ function Editor({ type, item, db, save, close }) {
     </form>
   );
 }
+function Shelf({ page, type, setType, go }) {
+  return (
+    <div className="choices shelf">
+      {["tenets", "points", "commitments"].map((k) => (
+        <button
+          className="chip"
+          key={k}
+          aria-pressed={page === "Library" && type === k}
+          onClick={() => {
+            setType(k);
+            go("Library");
+          }}
+        >
+          {labels[k]}s
+        </button>
+      ))}
+      <button
+        className="chip"
+        aria-pressed={page === "Automations"}
+        onClick={() => go("Automations")}
+      >
+        Automations
+      </button>
+    </div>
+  );
+}
 function Library({ db, update, edit, type, setType }) {
   const items = db[type],
     live = items.filter(active);
@@ -274,18 +403,6 @@ function Library({ db, update, edit, type, setType }) {
         </button>
       }
     >
-      <div className="choices">
-        {["tenets", "points", "commitments"].map((k) => (
-          <button
-            className="chip"
-            key={k}
-            aria-pressed={type === k}
-            onClick={() => setType(k)}
-          >
-            {labels[k]}s
-          </button>
-        ))}
-      </div>
       {!live.length && (
         <p>Create your first {labels[type].toLowerCase()} here.</p>
       )}
@@ -421,7 +538,10 @@ function Log({ c, value, save, close }) {
     </form>
   );
 }
-function Today({ status, db, day, record, patch, manage, edit, modal }) {
+function Today({ status, db, day, record, patch, manage, edit, modal, nav }) {
+  const kinds = ["tenets", "points", "commitments", "stacks"],
+    started = kinds.filter((k) => db[k].some(active)).length;
+  if (!started) return <Setup db={db} edit={edit} nav={nav} />;
   const measures = db.points.filter(
       (x) => active(x) || record.ratings?.[x.id] != null,
     ),
@@ -437,142 +557,192 @@ function Today({ status, db, day, record, patch, manage, edit, modal }) {
     patch({ [field]: next });
   }
   return (
-    <div className="grid">
-      <div>
-        <Panel
-          title="Daily measures"
-          action={<button onClick={() => manage("points")}>Customize</button>}
-        >
-          <p>5 means I handled it the way I wanted.</p>
-          <div className="row progress">
-            <div className="track">
-              <i
-                style={{ width: (rated / (measures.length || 1)) * 100 + "%" }}
-              />
+    <>
+      {started < 4 && <Setup db={db} edit={edit} nav={nav} />}
+      <div className="grid">
+        <div>
+          <Panel
+            title="Daily measures"
+            action={<button onClick={() => manage("points")}>Customize</button>}
+          >
+            <p>5 means I handled it the way I wanted.</p>
+            <div className="row progress">
+              <div className="track">
+                <i
+                  style={{
+                    width: (rated / (measures.length || 1)) * 100 + "%",
+                  }}
+                />
+              </div>
+              <small>
+                {rated} / {measures.length} rated
+              </small>
             </div>
-            <small>
-              {rated} / {measures.length} rated
-            </small>
-          </div>
-          {measures.map((x) => (
-            <article className="measure" key={x.id}>
-              <div>
-                <h3>{x.name}</h3>
-                <p>{x.detail || getTags(db, x)}</p>
-              </div>
-              <div className="scale">
-                {[1, 2, 3, 4, 5, 0].map((v) => (
-                  <button
-                    key={v}
-                    aria-label={x.name + " " + (v || "Skip")}
-                    aria-pressed={ratings[x.id] === v}
-                    onClick={() =>
-                      put("ratings", x.id, ratings[x.id] === v ? undefined : v)
-                    }
-                  >
-                    {v || "Skip"}
-                  </button>
-                ))}
-              </div>
-            </article>
-          ))}
-          {!measures.length && (
-            <button onClick={() => edit("points")}>Add a measure</button>
-          )}
-        </Panel>
-        <DailySignals key={day} {...{ record, patch, status }} />
-        <Panel title="Reflection">
-          <textarea
-            aria-label="Reflection"
-            placeholder="What helped today? What would you change?"
-            value={record.note || ""}
-            onChange={(e) => patch({ note: e.target.value })}
-          />
-        </Panel>
-      </div>
-      <div>
-        <Panel
-          title="My tenets"
-          action={<button onClick={() => manage("tenets")}>Manage</button>}
-        >
-          {db.tenets.filter(active).map((t, i) => (
-            <article className="tenet" key={t.id}>
-              <small>{num(i)}</small>
-              <div>
-                <h3>{t.name}</h3>
-                <p>{t.detail}</p>
-              </div>
-            </article>
-          ))}
-          {!db.tenets.some(active) && (
-            <button onClick={() => edit("tenets")}>Add a tenet</button>
-          )}
-        </Panel>
-        <Panel
-          title="Commitments"
-          action={<button onClick={() => edit("commitments")}>Add new</button>}
-        >
-          {commitments.map((c) => {
-            const v = record.actual?.[c.id];
-            return (
-              <article key={c.id}>
-                <h3>{c.name}</h3>
-                <p>{getTags(db, c)}</p>
-                <div className="row">
-                  <small>
-                    {v ?? "—"} / {c.target} {c.unit}
-                  </small>
-                  <button
-                    onClick={() =>
-                      modal(
-                        <Log
-                          c={c}
-                          value={v}
-                          close={() => modal(null)}
-                          save={(n) => {
-                            put("actual", c.id, n);
-                            modal(null);
-                          }}
-                        />,
-                      )
-                    }
-                  >
-                    Log actual
-                  </button>
-                  <button
-                    className="chip"
-                    aria-pressed={v >= c.target}
-                    onClick={() => {
-                      if (
-                        v == null ||
-                        confirm(
-                          "Replace the logged amount of " +
-                            v +
-                            " " +
-                            c.unit +
-                            "?",
-                        )
-                      )
+            {measures.map((x) => (
+              <article className="measure" key={x.id}>
+                <div>
+                  <h3>{x.name}</h3>
+                  <p>{x.detail || getTags(db, x)}</p>
+                </div>
+                <div className="scale">
+                  {[1, 2, 3, 4, 5, 0].map((v) => (
+                    <button
+                      key={v}
+                      aria-label={x.name + " " + (v || "Skip")}
+                      aria-pressed={ratings[x.id] === v}
+                      onClick={() =>
                         put(
-                          "actual",
-                          c.id,
-                          v >= c.target ? undefined : c.target,
-                        );
-                    }}
-                  >
-                    {v >= c.target ? "Done" : "Mark done"}
-                  </button>
+                          "ratings",
+                          x.id,
+                          ratings[x.id] === v ? undefined : v,
+                        )
+                      }
+                    >
+                      {v || "Skip"}
+                    </button>
+                  ))}
                 </div>
               </article>
-            );
-          })}
-          {!commitments.length && <p>No commitments scheduled for this day.</p>}
-          <button onClick={() => manage("commitments")}>
-            Manage commitments
-          </button>
-        </Panel>
+            ))}
+            {!measures.length && (
+              <button onClick={() => edit("points")}>Add a measure</button>
+            )}
+          </Panel>
+          <DailySignals key={day} {...{ record, patch, status }} />
+          <Panel title="Reflection">
+            <textarea
+              aria-label="Reflection"
+              placeholder="What helped today? What would you change?"
+              value={record.note || ""}
+              onChange={(e) => patch({ note: e.target.value })}
+            />
+          </Panel>
+        </div>
+        <div>
+          <Panel
+            title="My tenets"
+            action={<button onClick={() => manage("tenets")}>Manage</button>}
+          >
+            {db.tenets.filter(active).map((t, i) => (
+              <article className="tenet" key={t.id}>
+                <small style={{ WebkitTextStrokeColor: colorOf(db, t.id) }}>
+                  {num(i)}
+                </small>
+                <div>
+                  <h3>{t.name}</h3>
+                  <p>{t.detail}</p>
+                </div>
+              </article>
+            ))}
+            {!db.tenets.some(active) && (
+              <button onClick={() => edit("tenets")}>Add a tenet</button>
+            )}
+          </Panel>
+          <Panel
+            title="Commitments"
+            action={
+              <button onClick={() => manage("commitments")}>Manage</button>
+            }
+          >
+            {commitments.map((c) => {
+              const v = record.actual?.[c.id];
+              return (
+                <article key={c.id}>
+                  <h3>{c.name}</h3>
+                  <p>{getTags(db, c)}</p>
+                  <div className="row">
+                    <small>
+                      {v ?? "—"} / {c.target} {c.unit}
+                    </small>
+                    <button
+                      onClick={() =>
+                        modal(
+                          <Log
+                            c={c}
+                            value={v}
+                            close={() => modal(null)}
+                            save={(n) => {
+                              put("actual", c.id, n);
+                              modal(null);
+                            }}
+                          />,
+                        )
+                      }
+                    >
+                      Log actual
+                    </button>
+                    <button
+                      className="chip"
+                      aria-pressed={v >= c.target}
+                      onClick={() => {
+                        if (
+                          v == null ||
+                          confirm(
+                            "Replace the logged amount of " +
+                              v +
+                              " " +
+                              c.unit +
+                              "?",
+                          )
+                        )
+                          put(
+                            "actual",
+                            c.id,
+                            v >= c.target ? undefined : c.target,
+                          );
+                      }}
+                    >
+                      {v >= c.target ? "Done" : "Mark done"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+            {!commitments.length && (
+              <p>No commitments scheduled for this day.</p>
+            )}
+          </Panel>
+          {db.stacks.length > 0 && (
+            <Panel
+              title="Stacks"
+              action={<button onClick={() => nav("Stacks")}>Open</button>}
+            >
+              {db.stacks.map((st) => (
+                <article key={st.id}>
+                  <div className="row">
+                    <h3>{st.name}</h3>
+                    <small>
+                      {st.steps.filter((x) => record.done?.[x.id]).length} /{" "}
+                      {st.steps.length} done
+                    </small>
+                  </div>
+                  {st.detail && <p>{st.detail}</p>}
+                  <div className="choices">
+                    {st.steps.map((x) => (
+                      <button
+                        key={x.id}
+                        className="chip"
+                        aria-pressed={!!record.done?.[x.id]}
+                        onClick={() =>
+                          patch({
+                            done: {
+                              ...record.done,
+                              [x.id]: !record.done?.[x.id],
+                            },
+                          })
+                        }
+                      >
+                        {x.name}
+                      </button>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </Panel>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 function Stacks({ db, edit, update, record, patch, modal }) {
@@ -747,198 +917,265 @@ function Stacks({ db, edit, update, record, patch, modal }) {
     </Panel>
   );
 }
+const signed = (n) => (n > 0 ? "+" : "") + n.toFixed(1);
+// Days for 7; weeks for 30 and 90, so trends read as a calm wave.
+function buckets(dates) {
+  if (dates.length <= 7) return dates.map((d) => [d]);
+  const out = [];
+  for (let i = 0; i < dates.length; i += 7) out.push(dates.slice(i, i + 7));
+  return out;
+}
+function Delta({ value }) {
+  if (value == null) return null;
+  return (
+    <small className={value >= 0 ? "delta up" : "delta down"}>
+      {value >= 0 ? "▲ " : "▼ "}
+      {signed(value)}
+    </small>
+  );
+}
 function Analysis({ db, day, go }) {
   const [period, set] = useState(7),
-    [tag, filter] = useState("");
-  const matches = (x) => !tag || x.tags.includes(tag);
-  const rows = db.points
-    .filter(matches)
-    .map((x) => stats(db, x, day, period))
-    .filter((x) => !x.archived || x.count);
+    [open, choose] = useState(null);
   const dates = Array.from({ length: period }, (_, i) =>
-    shift(day, i - period + 1),
+      shift(day, i - period + 1),
+    ),
+    prior = Array.from({ length: period }, (_, i) =>
+      shift(day, i - 2 * period + 1),
+    ),
+    cols = buckets(dates);
+  const ratingsOf = (points, days) =>
+    days.flatMap((d) =>
+      points.map((p) => db.days[d]?.ratings?.[p.id]).filter(score),
+    );
+  const linked = (p) =>
+    p.tags.some((t) => db.tenets.some((x) => x.id === t && active(x)));
+  const summarize = (t, pts) => {
+    const now = ratingsOf(pts, dates),
+      before = ratingsOf(pts, prior);
+    return {
+      ...t,
+      pts,
+      n: now.length,
+      mean: avg(now),
+      prior: before.length >= 3 ? avg(before) : null,
+      delta:
+        now.length >= 3 && before.length >= 3 ? avg(now) - avg(before) : null,
+      values: cols.map((c) => avg(ratingsOf(pts, c))),
+    };
+  };
+  const groups = db.tenets.filter(active).map((t) =>
+    summarize(
+      { ...t, color: colorOf(db, t.id) },
+      db.points.filter((p) => p.tags.includes(t.id)),
+    ),
   );
-  const values = rows.flatMap((r) => r.series.filter(score));
-  const weak = rows
-    .filter((x) => x.count >= 3 && !x.archived)
-    .sort((a, b) => a.mean - b.mean)[0];
-  const trend = rows
-    .filter((x) => x.delta != null)
-    .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))[0];
+  const loose = db.points.filter((p) => active(p) && !linked(p));
+  if (loose.length)
+    groups.push(
+      summarize({ id: "", name: "Unlinked", color: UNLINKED }, loose),
+    );
+  const all = ratingsOf(db.points, dates);
+  const scored = groups.filter((g) => g.n >= 3).sort((a, b) => b.mean - a.mean);
+  const best = scored[0],
+    low = scored.length > 1 ? scored[scored.length - 1] : null;
+  const chips = (
+    <div className="choices">
+      {[7, 30, 90].map((n) => (
+        <button
+          key={n}
+          className="chip"
+          aria-pressed={n === period}
+          onClick={() => set(n)}
+        >
+          {n} days
+        </button>
+      ))}
+    </div>
+  );
+  const g = groups.find((x) => x.id === open);
+  if (g) {
+    const measures = g.pts
+      .map((p) => summarize(p, [p]))
+      .filter((m) => active(m) || m.n);
+    const commits = (
+      g.id ? db.commitments.filter((c) => c.tags.includes(g.id)) : []
+    ).map((c) => {
+      const due = dates.filter(
+        (d) => scheduled(c, d) || db.days[d]?.actual?.[c.id] != null,
+      );
+      const logs = due
+        .map((d) => db.days[d]?.actual?.[c.id])
+        .filter(Number.isFinite);
+      return {
+        c,
+        met: logs.filter((v) => v >= c.target).length,
+        partial: logs.filter((v) => v > 0 && v < c.target).length,
+        missed: logs.filter((v) => v === 0).length,
+        unlogged: due.length - logs.length,
+      };
+    });
+    const weakest = measures
+      .filter((m) => m.n >= 3)
+      .sort((a, b) => a.mean - b.mean)[0];
+    return (
+      <>
+        <div className="row filters">
+          <button onClick={() => choose(null)}>← All tenets</button>
+          {chips}
+        </div>
+        <section className="focus" style={{ "--tone": g.color }}>
+          <div className="row">
+            <h2>{g.name}</h2>
+            <Delta value={g.delta} />
+          </div>
+          <div className="hero-stat">
+            <Ring value={g.mean} color={g.color} />
+            <div>
+              {g.detail && <h3>{g.detail}</h3>}
+              <p>
+                {g.n
+                  ? "Average " +
+                    g.mean.toFixed(2) +
+                    " / 5 from " +
+                    g.n +
+                    " ratings."
+                  : "No ratings in this period."}
+                {weakest && weakest.mean < 4
+                  ? " Lowest: " + weakest.name + "."
+                  : ""}
+              </p>
+            </div>
+          </div>
+          {measures.map((m, i) => (
+            <article className="trend" key={m.id}>
+              <div>
+                <h3>{m.name}</h3>
+                <small>{m.n} days rated</small>
+              </div>
+              <Wave values={m.values} color={g.color} id={"m" + i} />
+              <div className="score">
+                <b style={{ color: g.color }}>
+                  {m.mean == null ? "—" : m.mean.toFixed(1)}
+                </b>
+                <Delta value={m.delta} />
+              </div>
+            </article>
+          ))}
+          {commits.map((x) => (
+            <article key={x.c.id}>
+              <div className="row">
+                <h3>{x.c.name}</h3>
+                <small>
+                  {x.c.target} {x.c.unit}
+                </small>
+              </div>
+              <div
+                className="split"
+                role="img"
+                aria-label={`${x.met} met, ${x.partial} partial, ${x.missed} missed, ${x.unlogged} unlogged`}
+              >
+                {[
+                  ["met", x.met],
+                  ["partial", x.partial],
+                  ["missed", x.missed],
+                  ["unlogged", x.unlogged],
+                ].map(
+                  ([k, n]) =>
+                    n > 0 && (
+                      <i key={k} className={k} style={{ flexGrow: n }} />
+                    ),
+                )}
+              </div>
+              <p>
+                {x.met} met · {x.partial} partial · {x.missed} missed ·{" "}
+                {x.unlogged} unlogged
+              </p>
+            </article>
+          ))}
+          {!measures.length && !commits.length && (
+            <p>
+              Link measures or commitments to {g.name} in Library to see them
+              here.
+            </p>
+          )}
+        </section>
+      </>
+    );
+  }
   return (
     <>
-      <div className="row filters">
-        <div className="choices">
-          {[7, 30, 90].map((n) => (
-            <button
-              key={n}
-              className="chip"
-              aria-pressed={n === period}
-              onClick={() => set(n)}
-            >
-              {n} days
-            </button>
-          ))}
-        </div>
-        <select
-          aria-label="Filter by tenet"
-          value={tag}
-          onChange={(e) => filter(e.target.value)}
-        >
-          <option value="">All tenets</option>
-          {db.tenets.filter(active).map((t) => (
-            <option value={t.id} key={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="grid">
-        <div>
-          <Panel
-            title="Measures"
-            action={<small>{values.length} ratings</small>}
-          >
-            <p>
-              {values.length
-                ? "Average " +
-                  avg(values).toFixed(2) +
-                  " / 5 across recorded ratings."
-                : "Rate a measure to start your history."}{" "}
-              Skips and blank days are excluded.
-            </p>
-            {rows.map((r) => (
-              <article key={r.id}>
-                <div className="row">
-                  <h3>{r.name}</h3>
-                  <small>
-                    {r.mean?.toFixed(2) ?? "—"} / 5 · {r.count} days
-                  </small>
+      <div className="row filters">{chips}</div>
+      <p className="headline">
+        {all.length
+          ? "Average " +
+            avg(all).toFixed(2) +
+            " / 5 across " +
+            all.length +
+            " ratings."
+          : "Rate a measure to start your history."}{" "}
+        {best && low && best.id !== low.id
+          ? best.name +
+            " is strongest; " +
+            low.name +
+            " needs the most attention."
+          : best
+            ? best.name + " is leading."
+            : groups.length
+              ? "Each tenet needs three ratings to compare."
+              : ""}
+      </p>
+      {groups.length > 0 ? (
+        <div className="grid">
+          <section className="bloom-panel">
+            <div className="row">
+              <h2>Balance</h2>
+              <small>Dashed: previous {period} days</small>
+            </div>
+            <Bloom items={groups} open={choose} />
+          </section>
+          <section>
+            <div className="row">
+              <h2>Tenets</h2>
+              <small>{period > 7 ? "Weekly" : "Daily"} trend</small>
+            </div>
+            {groups.map((t, i) => (
+              <button
+                key={t.id || "unlinked"}
+                className="trend tenet-row"
+                aria-label={"Open " + t.name}
+                style={{ "--tone": t.color }}
+                onClick={() => choose(t.id)}
+              >
+                <div>
+                  <h3>{t.name}</h3>
+                  <small>{t.n} ratings</small>
                 </div>
-                <div className="chart">
-                  {r.series.map((v, i) => (
-                    <button
-                      key={i}
-                      aria-label={dates[i] + " " + (v || "unrated")}
-                      title={dates[i] + " · " + (v || "unrated")}
-                      style={{ height: score(v) ? v * 10 : 2 }}
-                      onClick={() => go(dates[i])}
-                    />
-                  ))}
+                <Wave values={t.values} color={t.color} id={"t" + i} />
+                <div className="score">
+                  <b style={{ color: t.color }}>
+                    {t.mean == null ? "—" : t.mean.toFixed(1)}
+                  </b>
+                  <Delta value={t.delta} />
                 </div>
-                {r.delta != null && (
-                  <p>
-                    {r.delta > 0 ? "+" : ""}
-                    {r.delta.toFixed(2)} vs previous {period} days ({r.before}{" "}
-                    ratings)
-                  </p>
-                )}
-              </article>
+              </button>
             ))}
-            <p>
-              Select a bar to review that day. Trends need three ratings in each
-              period.
-            </p>
-          </Panel>
+          </section>
         </div>
-        <div>
-          <SignalAnalysis {...{ dates, db, rows }} />
-          <Panel title="What stands out">
-            {trend && Math.abs(trend.delta) >= 0.1 && (
-              <p>
-                {trend.name} {trend.delta > 0 ? "rose" : "fell"} from{" "}
-                {trend.prior.toFixed(2)} to {trend.mean.toFixed(2)}, your
-                largest change.
-              </p>
-            )}
-            {weak ? (
-              <p>
-                {weak.mean < 4
-                  ? weak.name +
-                    " had your lowest average. What one change would make it easier to handle tomorrow?"
-                  : "All measures rated at least three times averaged 4 or higher. What helped you stay consistent?"}
-              </p>
-            ) : (
-              <p>
-                Rate a measure on three different days for a reflection prompt.
-              </p>
-            )}
-          </Panel>
-          <Panel title="Commitments">
-            {!db.commitments.some(matches) && <p>No linked commitments yet.</p>}
-            {db.commitments.filter(matches).map((c) => {
-              const scheduledDays = dates.filter(
-                (d) => scheduled(c, d) || db.days[d]?.actual?.[c.id] != null,
-              );
-              const logs = scheduledDays
-                .map((d) => db.days[d]?.actual?.[c.id])
-                .filter(Number.isFinite);
-              return (
-                <article key={c.id}>
-                  <h3>{c.name}</h3>
-                  <p>
-                    {logs.filter((v) => v >= c.target).length} met ·{" "}
-                    {logs.filter((v) => v > 0 && v < c.target).length} partial ·{" "}
-                    {logs.filter((v) => v === 0).length} missed ·{" "}
-                    {scheduledDays.length - logs.length} unlogged
-                  </p>
-                  <small>
-                    {logs.reduce((a, b) => a + b, 0)} {c.unit} recorded
-                  </small>
-                </article>
-              );
-            })}
-          </Panel>
-          <Panel title="Shared patterns">
-            <p>
-              Compare a measure on days you met a linked commitment with days
-              you logged less. This requires three ratings in each group. A
-              difference alone cannot show cause.
-            </p>
-            {db.commitments.filter(matches).flatMap((c) =>
-              rows
-                .filter((r) => r.tags.some((id) => c.tags.includes(id)))
-                .map((r) => {
-                  const result = compare(db, c, r, dates);
-                  return (
-                    result && (
-                      <article key={c.id + r.id}>
-                        <h3>
-                          {c.name} and {r.name}
-                        </h3>
-                        <p>
-                          {r.name} averaged {result.met.toFixed(2)} when you met
-                          your target ({result.n} days) and{" "}
-                          {result.below.toFixed(2)} when you logged less (
-                          {result.m} days).
-                        </p>
-                      </article>
-                    )
-                  );
-                }),
-            )}
-          </Panel>
-          <Panel title="Reflections">
-            {dates
-              .slice()
-              .reverse()
-              .filter((d) => db.days[d]?.note)
-              .map((d) => (
-                <article key={d}>
-                  <button onClick={() => go(d)}>{d}</button>
-                  <p>{db.days[d].note}</p>
-                </article>
-              ))}
-            {!dates.some((d) => db.days[d]?.note) && (
-              <p>No notes for this period.</p>
-            )}
-          </Panel>
-        </div>
-      </div>
+      ) : (
+        <p>Add a tenet in Library to see how it is going.</p>
+      )}
+      <SignalAnalysis
+        {...{
+          dates,
+          db,
+          rows: db.points.filter(active).map((x) => stats(db, x, day, period)),
+        }}
+      />
     </>
   );
 }
-function Settings({ status, db, update, replace }) {
+function Settings({ status, db, update, replace, hue }) {
   function backup() {
     const data = JSON.stringify(db);
     if (window.AlignNative) return window.AlignNative.backup(data);
@@ -970,18 +1207,30 @@ function Settings({ status, db, update, replace }) {
     <div className="grid">
       <TrackingSettings status={status} />
       <Panel title="Appearance">
-        <label>
-          Accent
-          <select
-            value={db.accent}
-            onChange={(e) => update("accent", e.target.value)}
-          >
-            <option value="#5ef6ff">Cyan</option>
-            <option value="#c1fa69">Lime</option>
-            <option value="#c4adff">Lavender</option>
-            <option value="#ffb58a">Peach</option>
-          </select>
-        </label>
+        <p>
+          Random picks a new colour gradient every time ALIGN opens. Tap the
+          logo to shuffle. Current: {hue}.
+        </p>
+        <div className="swatches">
+          {[[RANDOM], ...PALETTES].map(([name, colors]) => (
+            <button
+              key={name}
+              className="swatch"
+              aria-pressed={(db.palette ?? RANDOM) === name}
+              onClick={() => update("palette", name)}
+            >
+              <i
+                style={{
+                  background: colors
+                    ? `linear-gradient(90deg, ${colors.join(", ")})`
+                    : undefined,
+                }}
+                className={colors ? "" : "random"}
+              />
+              {name}
+            </button>
+          ))}
+        </div>
         <button
           className="chip"
           aria-pressed={db.motion}
@@ -1006,6 +1255,19 @@ function Settings({ status, db, update, replace }) {
             onChange={restore}
           />
         </label>
+        <button
+          className="danger"
+          onClick={() => {
+            if (
+              confirm(
+                "Erase all tenets, measures, commitments, stacks, links and history on this device? Export a backup first if you might want them back.",
+              )
+            )
+              replace({ ...initial(), palette: db.palette, motion: db.motion });
+          }}
+        >
+          Erase all data
+        </button>
       </Panel>
     </div>
   );
@@ -1027,7 +1289,8 @@ function App() {
     [selected, select] = useState(""),
     [today, clock] = useState(dateKey),
     [dialog, modal] = useState(null),
-    [err, warn] = useState(false);
+    [err, warn] = useState(false),
+    [randomHue, setRandomHue] = useState(() => pickIndex());
   useEffect(() => {
     const id = setInterval(() => clock(dateKey()), 15000);
     return () => clearInterval(id);
@@ -1085,39 +1348,76 @@ function App() {
       />,
     );
   }
-  const progress =
-    db.points.filter((x) => active(x) && score(record.ratings?.[x.id])).length /
-    (db.points.filter(active).length || 1);
+  const live = db.points.filter(active),
+    rated = live.filter((x) => score(record.ratings?.[x.id])).length;
+  const hue = resolve(db.palette ?? RANDOM, randomHue);
+  const shuffle = () => {
+    const cur = PALETTES.indexOf(hue);
+    setRandomHue(pickIndex(cur));
+    if ((db.palette ?? RANDOM) !== RANDOM) update("palette", RANDOM);
+  };
+  const strip = {
+    Today: live.length
+      ? rated + " of " + live.length + " rated"
+      : "Day 001 // empty",
+    Library:
+      db.tenets.filter(active).length +
+      " tenets // " +
+      live.length +
+      " measures",
+    Stacks: db.stacks.length + " stacks",
+    Automations: pending + " pending",
+    Analysis: "Analysis // local only",
+    Settings: "Saved on this device",
+  }[page];
   return (
-    <div
-      className={db.motion ? "app" : "app still"}
-      style={{ "--accent": db.accent }}
-    >
+    <div className={db.motion ? "app" : "app still"} style={cssVars(hue)}>
       <header>
         <div className="wrap row">
           <strong>
-            <img src={logo} alt="" />
+            <button
+              className="brand"
+              aria-label="Shuffle colours"
+              title="Shuffle colours"
+              onClick={shuffle}
+            >
+              <img src={logo} alt="" />
+            </button>
             ALIGN
           </strong>
           <nav>
             {tabs.map((p) => (
               <button
                 key={p}
-                aria-current={page === p ? "page" : undefined}
+                aria-label={short[p] ? p : undefined}
+                aria-current={
+                  page === p || (p === "Library" && page === "Automations")
+                    ? "page"
+                    : undefined
+                }
                 onClick={() => {
                   if (p === "Today") select("");
                   go(p);
                 }}
               >
-                {p}
+                <Icon name={p} />
+                <span className="long">{p}</span>
+                <span className="short">{short[p] || p}</span>
               </button>
             ))}
           </nav>
           <small className="status">
-            {err ? "Save failed" : "Local storage"}
+            {err ? "Save failed" : "Local // offline"}
+            <i className="pulse" />
           </small>
         </div>
       </header>
+      <div className="strip">
+        <div className="wrap row">
+          <span>{err ? "Save failed" : strip}</span>
+          <span>Hue: {hue[0]}</span>
+        </div>
+      </div>
       <main className="wrap">
         {err && (
           <p role="alert">
@@ -1125,13 +1425,17 @@ function App() {
           </p>
         )}
         <div className="hero">
-          <Wave accent={db.accent} motion={db.motion} progress={progress} />
+          <Field colors={hue[1]} motion={db.motion} />
           <div>
             {["Library", "Settings", "Automations"].includes(page) ? (
               <small>
-                {page === "Automations"
-                  ? "Today · " + pending + " pending"
-                  : "Personal settings"}
+                {
+                  {
+                    Automations: "Library · " + pending + " pending today",
+                    Library: "Your system, your words",
+                    Settings: "Personal settings",
+                  }[page]
+                }
               </small>
             ) : (
               <div className="date">
@@ -1156,7 +1460,7 @@ function App() {
             <h1>
               {
                 {
-                  Today: "Daily check-in",
+                  Today: live.length ? "Check-in" : "Blank slate.",
                   Library: "My library",
                   Stacks: "Habit stacker",
                   Analysis: "Analysis",
@@ -1167,6 +1471,9 @@ function App() {
             </h1>
           </div>
         </div>
+        {["Library", "Automations"].includes(page) && (
+          <Shelf {...{ page, type, setType, go }} />
+        )}
         {page === "Automations" && (
           <Automations {...{ db, set, status, day: today, go, modal }} />
         )}
@@ -1179,7 +1486,19 @@ function App() {
           </section>
         )}
         {page === "Today" && (
-          <Today {...{ status, db, day, record, patch, manage, edit, modal }} />
+          <Today
+            {...{
+              status,
+              db,
+              day,
+              record,
+              patch,
+              manage,
+              edit,
+              modal,
+              nav: go,
+            }}
+          />
         )}
         {page === "Library" && (
           <Library {...{ db, update, edit, type, setType }} />
@@ -1198,7 +1517,13 @@ function App() {
           />
         )}
         {page === "Settings" && (
-          <Settings status={status} db={db} update={update} replace={set} />
+          <Settings
+            status={status}
+            db={db}
+            update={update}
+            replace={set}
+            hue={hue[0]}
+          />
         )}
       </main>
       {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}
