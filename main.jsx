@@ -16,8 +16,8 @@ import "./style.css";
 import Field from "./Field";
 import { colorOf, UNLINKED } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
-import { Meter, Pulse, focus } from "./Signals";
-import { breakdown, segments } from "./breakdown";
+import { Meter, Pulse, Count, focus } from "./Signals";
+import { breakdown, segments, keeping } from "./breakdown";
 import { widgetState, applyWidget } from "./widget";
 import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
@@ -36,8 +36,14 @@ import {
   weekStart,
   weighted,
   reorder,
-  compare,
   logDone,
+  stackMark,
+  stepMark,
+  nextHue,
+  migrate,
+  live as liveOn,
+  fmtMin,
+  stackMinutes,
 } from "./model";
 
 const key = "align.personal.v1",
@@ -57,6 +63,16 @@ const often = (c) =>
     : c.week.length === 7
       ? "Daily"
       : days.filter((_, i) => c.week.includes(i)).join(" ");
+const withTime = (text, m) => (m ? text + " · ~" + fmtMin(m) : text);
+// "22:00" minus 90 minutes, shown in the phone's own clock format.
+const clockAt = (hhmm, minus = 0) => {
+  const [h, m] = hhmm.split(":").map(Number),
+    d = new Date();
+  d.setHours(h, m - minus, 0, 0);
+  return d;
+};
+const fmtClock = (d) =>
+  d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const display = (d) =>
   new Date(d + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "long",
@@ -70,6 +86,8 @@ const getTags = (db, x) =>
     .map((t) => t.name)
     .join("  /  ");
 const active = (x) => !x.archived;
+const plural = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
+const buzz = () => navigator.vibrate?.(12);
 const ICONS = {
   Today: (
     <>
@@ -130,14 +148,14 @@ const plus = (
     <path d="M12 4v16M4 12h16" />
   </svg>
 );
-function Setup({ db, edit, nav }) {
+function Setup({ db, edit, nav, hide }) {
   const steps = [
     ["tenets", "Write a tenet", "A principle you hold yourself to."],
     ["points", "Add a measure", "A question you rate 1 to 5 each day."],
     [
       "commitments",
       "Set a commitment",
-      "A target you log, like 30 min of reading.",
+      "Something you do, like gym 3× a week. One tap when it's done.",
     ],
     ["stacks", "Build a stack", "A chain of habits after a trigger."],
   ];
@@ -164,9 +182,12 @@ function Setup({ db, edit, nav }) {
           </article>
         );
       })}
-      <button onClick={() => nav("Settings")}>
-        Have a backup? Restore it in Settings
-      </button>
+      <div className="row">
+        <button onClick={() => nav("Settings")}>
+          Have a backup? Restore it in Settings
+        </button>
+        {hide && <button onClick={hide}>Hide setup</button>}
+      </div>
     </Panel>
   );
 }
@@ -214,6 +235,7 @@ function Editor({ type, item, db, save, close }) {
           }
         : {}),
       ...(type === "stacks" ? { steps: [] } : {}),
+      ...(type === "tenets" ? { hue: nextHue(db.tenets) } : {}),
     },
   );
   const change = (patch) => set({ ...x, ...patch });
@@ -352,6 +374,36 @@ function Editor({ type, item, db, save, close }) {
               </button>
             </div>
           )}
+          <label>Takes about · optional</label>
+          <div className="choices durations">
+            {[0, 15, 30, 45, 60, 90].map((m) => (
+              <button
+                type="button"
+                key={m}
+                className="chip"
+                aria-pressed={(x.minutes || 0) === m}
+                onClick={() => change({ minutes: m || undefined })}
+              >
+                {m ? fmtMin(m) : "—"}
+              </button>
+            ))}
+            <input
+              aria-label="Minutes it takes"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="1440"
+              placeholder="min"
+              value={x.minutes || ""}
+              onChange={(e) =>
+                change({
+                  minutes:
+                    Math.min(1440, Math.max(0, Math.round(+e.target.value))) ||
+                    undefined,
+                })
+              }
+            />
+          </div>
         </>
       )}
       {tags && (
@@ -433,17 +485,23 @@ function Library({ db, update, edit, type, setType }) {
           <p>{x.detail}</p>
           {type === "commitments" && (
             <p>
-              {often(x)} · From {x.start}
+              {withTime(often(x), x.minutes)} · Since {fmtSince(x.start)}
             </p>
           )}
-          <small>
-            {type === "tenets"
-              ? [...db.points, ...db.commitments]
-                  .filter((y) => active(y) && y.tags.includes(x.id))
-                  .map((y) => y.name)
-                  .join(" / ") || "No links yet"
-              : getTags(db, x) || "Unlinked"}
-          </small>
+          {(() => {
+            const links =
+              type === "tenets"
+                ? [...db.points, ...db.commitments]
+                    .filter((y) => active(y) && y.tags.includes(x.id))
+                    .map((y) => y.name)
+                    .join(" / ")
+                : getTags(db, x);
+            return (
+              <small className={links ? "" : "muted"}>
+                {links || (type === "tenets" ? "No links yet" : "Unlinked")}
+              </small>
+            );
+          })()}
           <div className="choices">
             <button
               disabled={!i}
@@ -525,10 +583,21 @@ function Today({
   modal,
   nav,
   affirm,
+  hideSetup,
 }) {
+  const [just, flash] = useState(null);
   const kinds = ["tenets", "points", "commitments", "stacks"],
-    started = kinds.filter((k) => db[k].some(active)).length;
+    started = kinds.filter((k) => db[k].some(active)).length,
+    // Stacks are optional: setup steps aside once the core three exist.
+    core = ["tenets", "points", "commitments"].every((k) => db[k].some(active));
   if (!started) return <Setup db={db} edit={edit} nav={nav} />;
+  // Done taps get a short flash and a buzz; undo stays quiet.
+  const celebrate = (id, done) => {
+    if (!done) return;
+    buzz();
+    flash(id);
+    setTimeout(() => flash((x) => (x === id ? null : x)), 900);
+  };
   const measures = db.points.filter(
       (x) => active(x) || record.ratings?.[x.id] != null,
     ),
@@ -537,6 +606,19 @@ function Today({
   const commitments = db.commitments.filter(
     (c) => due(c, day) || record.actual?.[c.id] != null,
   );
+  // Planned time: what's due today, and what of it is still open.
+  const metWeek = (c) => c.perWeek && weekCount(db, c, day) >= c.perWeek,
+    plan = [
+      ...commitments
+        .filter((c) => !metWeek(c) || isDone(c, record.actual?.[c.id]))
+        .map((c) => [c.minutes || 0, isDone(c, record.actual?.[c.id])]),
+      ...db.stacks.map((st) => [stackMinutes(st), !!record.done?.[st.id]]),
+    ].filter(([m]) => m > 0),
+    planned = plan.reduce((t, [m]) => t + m, 0),
+    left = plan.reduce((t, [m, d]) => t + (d ? 0 : m), 0),
+    ends = day === dateKey() && db.dayEnds ? clockAt(db.dayEnds) : null,
+    startBy = ends && left ? clockAt(db.dayEnds, left) : null,
+    late = startBy && new Date() > startBy;
   function put(field, id, v) {
     const next = { ...record[field] };
     if (v === undefined) delete next[id];
@@ -551,13 +633,42 @@ function Today({
           aria-label="Read your tenets"
           onClick={affirm}
         >
-          <small>Affirmations · {db.tenets.filter(active).length} tenets</small>
+          <small>
+            Affirmations · {plural(db.tenets.filter(active).length, "tenet")}
+          </small>
           <b>Read your tenets</b>
           <span>One at a time, to start the day in the right mood.</span>
           <i aria-hidden="true">→</i>
         </button>
       )}
-      {started < 4 && <Setup db={db} edit={edit} nav={nav} />}
+      {started < 4 && !core && !db.setupHidden && (
+        <Setup db={db} edit={edit} nav={nav} hide={hideSetup} />
+      )}
+      {planned > 0 && (
+        <div className={late ? "budget late" : "budget"}>
+          <div className="row">
+            <span>
+              {left
+                ? "~" + fmtMin(left) + " still planned"
+                : "All planned time done"}
+            </span>
+            <small>of {fmtMin(planned)} today</small>
+          </div>
+          <div className="budget-bar" aria-hidden="true">
+            <i style={{ width: ((planned - left) / planned) * 100 + "%" }} />
+          </div>
+          {startBy && (
+            <p>
+              {late
+                ? "Not enough time left before " + fmtClock(ends)
+                : "Start by " +
+                  fmtClock(startBy) +
+                  " to finish by " +
+                  fmtClock(ends)}
+            </p>
+          )}
+        </div>
+      )}
       <div className="grid">
         <div>
           <Panel
@@ -578,18 +689,29 @@ function Today({
                       const done = isDone(c, record.actual?.[c.id]),
                         count = c.perWeek ? weekCount(db, c, day) : 0;
                       return (
-                        <article className="commit" key={c.id}>
+                        <article
+                          className={just === c.id ? "commit just" : "commit"}
+                          data-done={done || undefined}
+                          key={c.id}
+                        >
                           <div>
                             <h3>{c.name}</h3>
                             <small>
-                              {c.perWeek
-                                ? count + " of " + c.perWeek + " this week"
-                                : often(c)}
+                              {withTime(
+                                c.perWeek
+                                  ? count + " of " + c.perWeek + " this week"
+                                  : often(c),
+                                c.minutes,
+                              )}
                             </small>
                             {c.perWeek && (
                               <span className="quota" aria-hidden="true">
                                 {Array.from({ length: c.perWeek }, (_, i) => (
-                                  <i key={i} data-on={i < count || undefined} />
+                                  <i
+                                    key={i}
+                                    data-on={i < count || undefined}
+                                    style={{ "--k": i }}
+                                  />
                                 ))}
                               </span>
                             )}
@@ -603,6 +725,7 @@ function Today({
                               if (done) delete actual[c.id];
                               else actual[c.id] = c.target;
                               mark("commitment", c, !done, { actual });
+                              celebrate(c.id, !done);
                             }}
                           >
                             {done
@@ -627,22 +750,36 @@ function Today({
               {db.stacks.map((st) => {
                 const done = !!record.done?.[st.id];
                 return (
-                  <article className="commit" key={st.id}>
+                  <article
+                    className={just === st.id ? "commit just" : "commit"}
+                    data-done={done || undefined}
+                    key={st.id}
+                  >
                     <div>
                       <h3>{st.name}</h3>
-                      <small>
-                        {st.steps.map((x) => x.name).join(" · ") || st.detail}
+                      <small className="steps">
+                        {st.steps.length
+                          ? st.steps.map((x, i) => (
+                              <span key={x.id} style={{ "--i": i }}>
+                                {x.name}
+                              </span>
+                            ))
+                          : st.detail}
+                        {stackMinutes(st) > 0 && (
+                          <em> · ~{fmtMin(stackMinutes(st))}</em>
+                        )}
                       </small>
                     </div>
                     <button
                       className={done ? "chip" : "chip go"}
                       aria-pressed={done}
                       aria-label={(done ? "Undo " : "Done: ") + st.name}
-                      onClick={() =>
+                      onClick={() => {
                         mark("stack", st, !done, {
-                          done: { ...record.done, [st.id]: !done },
-                        })
-                      }
+                          done: stackMark(record, st, !done),
+                        });
+                        celebrate(st.id, !done);
+                      }}
                     >
                       {done ? "✓ Done" : "Done"}
                     </button>
@@ -656,7 +793,13 @@ function Today({
             action={<button onClick={() => manage("points")}>Customize</button>}
           >
             <p>5 means I handled it the way I wanted.</p>
-            <div className="row progress">
+            <div
+              className={
+                measures.length && rated === measures.length
+                  ? "row progress full"
+                  : "row progress"
+              }
+            >
               <div className="track">
                 <i
                   style={{
@@ -711,12 +854,7 @@ function Today({
         <div>
           <Panel
             title="My tenets"
-            action={
-              <span className="row">
-                <button onClick={affirm}>Affirm</button>
-                <button onClick={() => manage("tenets")}>Manage</button>
-              </span>
-            }
+            action={<button onClick={() => manage("tenets")}>Manage</button>}
           >
             {db.tenets.filter(active).map((t, i) => (
               <article className="tenet" key={t.id}>
@@ -738,11 +876,21 @@ function Today({
     </>
   );
 }
-function Stacks({ db, edit, update, record, patch, modal }) {
+function Stacks({ db, edit, update, record, patch, mark, modal }) {
   const [selected, select] = useState(null),
     [drag, start] = useState(null);
   const stack = db.stacks.find((s) => s.id === selected) || db.stacks[0];
-  const steps = stack?.steps || [];
+  const steps = stack?.steps || [],
+    minutes = stack ? stackMinutes(stack) : 0,
+    stackDone = !!(stack && record.done?.[stack.id]);
+  // Ticking a habit can finish (or reopen) the whole stack; log that.
+  function tick(x) {
+    const next = stepMark(record, stack, x.id);
+    if (!!next[stack.id] !== stackDone) {
+      mark("stack", stack, !!next[stack.id], { done: next });
+      if (next[stack.id]) buzz();
+    } else patch({ done: next });
+  }
   function save(next) {
     update(
       "stacks",
@@ -761,7 +909,7 @@ function Stacks({ db, edit, update, record, patch, modal }) {
           next.splice(i, x ? 1 : 0, {
             id: x?.id || uid(),
             name: form.habit.value.trim(),
-            minutes: Number(form.minutes.value),
+            minutes: Number(form.minutes.value) || 0,
           });
           save(next);
         }}
@@ -778,14 +926,15 @@ function Stacks({ db, edit, update, record, patch, modal }) {
           />
         </label>
         <label>
-          Minutes
+          Takes about · minutes, optional
           <input
             type="number"
             min="0"
             max="1440"
             name="minutes"
-            defaultValue={x?.minutes ?? 5}
-            required
+            inputMode="numeric"
+            placeholder="—"
+            defaultValue={x?.minutes || ""}
           />
         </label>
         <div className="row footer">
@@ -831,24 +980,47 @@ function Stacks({ db, edit, update, record, patch, modal }) {
       </div>
       {stack && (
         <>
-          <div className="row">
-            <p>
-              {stack.detail} · {steps.reduce((sum, x) => sum + x.minutes, 0)}{" "}
-              min · {steps.filter((x) => record.done?.[x.id]).length} /{" "}
-              {steps.length} done
-            </p>
-            <button onClick={() => edit("stacks", stack)}>Edit stack</button>
+          <p className="stack-meta">
+            {[
+              stack.detail,
+              minutes ? "~" + fmtMin(minutes) : "",
+              steps.length
+                ? steps.filter((x) => record.done?.[x.id]).length +
+                  " / " +
+                  steps.length +
+                  " done"
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <div className="row stack-actions">
             <button
+              className={stackDone ? "chip" : "chip go"}
+              aria-pressed={stackDone}
               onClick={() => {
-                if (confirm("Remove this stack and its habits?"))
-                  update(
-                    "stacks",
-                    db.stacks.filter((s) => s !== stack),
-                  );
+                mark("stack", stack, !stackDone, {
+                  done: stackMark(record, stack, !stackDone),
+                });
+                if (!stackDone) buzz();
               }}
             >
-              Delete
+              {stackDone ? "✓ Stack done" : "Done all"}
             </button>
+            <span className="row">
+              <button onClick={() => edit("stacks", stack)}>Edit stack</button>
+              <button
+                onClick={() => {
+                  if (confirm("Remove this stack and its habits?"))
+                    update(
+                      "stacks",
+                      db.stacks.filter((s) => s !== stack),
+                    );
+                }}
+              >
+                Delete
+              </button>
+            </span>
           </div>
           <div className="flow">
             {steps.map((x, i) => (
@@ -858,6 +1030,8 @@ function Stacks({ db, edit, update, record, patch, modal }) {
                 </button>
                 <div
                   className="node"
+                  data-done={record.done?.[x.id] || undefined}
+                  style={{ "--i": i }}
                   draggable
                   onDragStart={() => start(i)}
                   onDragEnd={() => start(null)}
@@ -869,7 +1043,8 @@ function Stacks({ db, edit, update, record, patch, modal }) {
                   }}
                 >
                   <small>
-                    {num(i)} · {x.minutes} min
+                    {num(i)}
+                    {x.minutes ? " · " + fmtMin(x.minutes) : ""}
                   </small>
                   <h3>{x.name}</h3>
                   <div className="choices">
@@ -890,13 +1065,9 @@ function Stacks({ db, edit, update, record, patch, modal }) {
                   <button
                     className="chip"
                     aria-pressed={!!record.done?.[x.id]}
-                    onClick={() =>
-                      patch({
-                        done: { ...record.done, [x.id]: !record.done?.[x.id] },
-                      })
-                    }
+                    onClick={() => tick(x)}
                   >
-                    {record.done?.[x.id] ? "Done" : "Mark done"}
+                    {record.done?.[x.id] ? "✓ Done" : "Mark done"}
                   </button>
                 </div>
               </React.Fragment>
@@ -910,6 +1081,12 @@ function Stacks({ db, edit, update, record, patch, modal }) {
     </Panel>
   );
 }
+const fmtSince = (d) =>
+  new Date(d + "T12:00:00").toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    ...(d.slice(0, 4) === dateKey().slice(0, 4) ? {} : { year: "numeric" }),
+  });
 const fmtShort = (d) =>
   new Date(d + "T12:00:00").toLocaleDateString(undefined, {
     month: "short",
@@ -937,10 +1114,13 @@ function Analysis({ db, day }) {
         (d) => d >= start && d <= day,
       ),
     );
+  // A week is pulled toward the tenet's usual level over all history up to
+  // `day`, so a week keeps the same score whichever period is picked.
+  const history = Object.keys(db.days).filter((d) => d <= day);
   const tenets = db.tenets.filter(active).map((t) => {
     const pts = db.points.filter((p) => p.tags.includes(t.id)),
       now = ratingsOf(pts, dates),
-      usual = avg(now) ?? 3;
+      usual = avg(ratingsOf(pts, history)) ?? 3;
     return {
       ...t,
       color: colorOf(db, t.id),
@@ -971,7 +1151,24 @@ function Analysis({ db, day }) {
     shown = from === Infinity ? 0 : from,
     parts = breakdown(db, dates, tenets, UNLINKED),
     SEG = 30,
-    lit = mean == null ? 0 : Math.round((mean / 5) * SEG);
+    lit = mean == null ? 0 : Math.round((mean / 5) * SEG),
+    early = all.length > 0 && all.length < 7,
+    spanned = weeks.length - shown,
+    kept = keeping(db, weeks, day, {
+      scheduled,
+      live: liveOn,
+      isDone,
+      weekStart,
+      shift,
+      colorOf,
+    }),
+    motion = db.motion,
+    keptFrom = Math.min(
+      ...kept.map((k) => {
+        const i = k.cells.findIndex(Boolean);
+        return i < 0 ? Infinity : i;
+      }),
+    );
   return (
     <>
       <div className="choices seg periods">
@@ -989,10 +1186,15 @@ function Analysis({ db, day }) {
       <div className="readout" key={"r" + period}>
         <div className="row readout-head">
           <h2>Weighted average · {label}</h2>
-          <small>{all.length} ratings</small>
+          <small>
+            {early && <em className="early">Early read</em>}
+            {plural(all.length, "rating")}
+          </small>
         </div>
         <div className="hud-big">
-          <b>{mean == null ? "—" : mean.toFixed(2)}</b>
+          <b>
+            <Count value={mean} on={motion} />
+          </b>
           <span className="of">/5</span>
           {delta != null && (
             <small className={delta >= 0 ? "up" : "down"}>
@@ -1019,20 +1221,33 @@ function Analysis({ db, day }) {
             {avg(before).toFixed(2)}
           </p>
         )}
+        {early && (
+          <p className="readout-note">
+            Based on {plural(all.length, "rating")}. It settles as you rate
+            more.
+          </p>
+        )}
         {parts.length > 0 && (
           <div className="parts">
             <div className="row parts-head">
               <span>Where it comes from</span>
-              <span>share × avg = adds</span>
+              <span>share of ratings · adds</span>
             </div>
-            {parts.map((x) => (
-              <div className="part" key={x.id} style={{ "--tc": x.color }}>
+            {parts.map((x, i) => (
+              <div
+                className="part"
+                key={x.id}
+                style={{ "--tc": x.color, "--i": i }}
+              >
                 <i />
                 <span>{x.name}</span>
                 <small>
-                  {Math.round(x.share * 100)}% × {x.mean.toFixed(2)}
+                  <u style={{ width: x.share * 100 + "%" }} />
+                  {Math.round(x.share * 100)}%
                 </small>
-                <b>{x.part.toFixed(2)}</b>
+                <b>
+                  <Count value={x.part} on={motion} />
+                </b>
               </div>
             ))}
             <div className="part total">
@@ -1061,8 +1276,7 @@ function Analysis({ db, day }) {
                   fmtShort(weekStart(day)) +
                   " · "
                 : ""}
-              {weeks.length - shown}{" "}
-              {weeks.length - shown === 1 ? "week" : "weeks"}
+              {plural(spanned, "week")}
             </small>
           </div>
           {tenets.map((t, k) => (
@@ -1075,9 +1289,11 @@ function Analysis({ db, day }) {
                   color={t.color}
                   label={`${t.name} ${t.mean == null ? "no ratings" : t.mean.toFixed(2)}`}
                 />
-                <b>{t.mean == null ? "—" : t.mean.toFixed(2)}</b>
+                <b>
+                  <Count value={t.mean} on={motion} />
+                </b>
               </div>
-              {weeks.length > 1 && t.n > 0 && (
+              {spanned > 1 && t.n > 0 && (
                 <Pulse
                   values={t.values.slice(shown)}
                   lo={lo}
@@ -1088,9 +1304,55 @@ function Analysis({ db, day }) {
               )}
             </div>
           ))}
-          {weeks.length < 2 && (
-            <p className="readout-note">Pick 30D or longer to see each week.</p>
+          {spanned < 2 && (
+            <p className="readout-note">
+              {weeks.length < 2
+                ? "Pick 30D or longer to see each week."
+                : "Weekly bars appear once you have two weeks of ratings."}
+            </p>
           )}
+        </div>
+      )}
+      {kept.length > 0 && (
+        <div className="kept" key={"k" + period}>
+          <div className="row readout-head">
+            <h2>Commitments & stacks</h2>
+            <small>kept · {label}</small>
+          </div>
+          {kept.map((k, i) => (
+            <div
+              className="kept-row"
+              key={k.id}
+              style={{ "--tc": k.color || "var(--c1)", "--n": i }}
+            >
+              <div className="kept-top">
+                <span>{k.name}</span>
+                <small>{k.kind}</small>
+                <b>
+                  {k.rate == null ? (
+                    "—"
+                  ) : (
+                    <>
+                      <Count value={k.rate * 100} digits={0} on={motion} />%
+                    </>
+                  )}
+                </b>
+              </div>
+              <div className="cells" aria-hidden="true">
+                {k.cells
+                  .slice(keptFrom === Infinity ? 0 : keptFrom)
+                  .map((c, j) => (
+                    <i
+                      key={j}
+                      data-now={c?.now || undefined}
+                      data-none={c == null || undefined}
+                      style={{ "--v": c?.v ?? 0, "--j": j }}
+                    />
+                  ))}
+              </div>
+              <p>{k.text}</p>
+            </div>
+          ))}
         </div>
       )}
       <SignalAnalysis
@@ -1116,11 +1378,18 @@ function DoneLog({ db }) {
         minute: "2-digit",
       });
   return (
-    <Panel title="Done log" action={<small>{log.length} entries</small>}>
+    <Panel
+      title="Done log"
+      action={<small>{plural(log.length, "entry", "entries")}</small>}
+    >
       {log.length ? (
         <ol className="donelog">
           {shown.map((e, i) => (
-            <li key={log.length - i} data-undo={!e.done || undefined}>
+            <li
+              key={log.length - i}
+              data-undo={!e.done || undefined}
+              style={{ "--i": Math.min(i, 12) }}
+            >
               <time dateTime={e.at}>{when(e.at)}</time>
               <b>{e.done ? "✓" : "↺"}</b>
               <span>{e.name}</span>
@@ -1160,7 +1429,7 @@ function Settings({ status, db, update, replace, hue }) {
     e.target.value = "";
     if (!file) return;
     try {
-      const next = JSON.parse(await file.text());
+      const next = migrate(JSON.parse(await file.text()));
       if (!validate(next)) throw Error();
       if (confirm("Replace all current data with this backup?"))
         replace({
@@ -1193,6 +1462,18 @@ function Settings({ status, db, update, replace, hue }) {
           />
         </label>
         <p>Shown at the top of your affirmations.</p>
+        <label>
+          Day ends at · optional
+          <input
+            type="time"
+            value={db.dayEnds || ""}
+            onChange={(e) => update("dayEnds", e.target.value || undefined)}
+          />
+        </label>
+        <p>
+          With a bedtime set, Today tells you when to start so everything with a
+          time on it still fits.
+        </p>
       </Panel>
       <TrackingSettings status={status} />
       <Panel title="Appearance">
@@ -1237,8 +1518,8 @@ function Settings({ status, db, update, replace, hue }) {
         <button className="primary" onClick={backup}>
           Export backup
         </button>
-        <label>
-          Restore JSON backup
+        <label className="file">
+          <span>Restore a backup</span>
           <input
             type="file"
             accept=".json,application/json"
@@ -1267,7 +1548,7 @@ function load() {
     const raw = localStorage.getItem(key);
     if (!raw) return initial();
     const db = JSON.parse(raw);
-    if (validate(db)) return db;
+    if (validate(db)) return migrate(db);
   } catch {}
   return null;
 }
@@ -1380,11 +1661,10 @@ function App() {
       ? rated + " of " + live.length + " rated"
       : "Day 001 // empty",
     Library:
-      db.tenets.filter(active).length +
-      " tenets // " +
-      live.length +
-      " measures",
-    Stacks: db.stacks.length + " stacks",
+      plural(db.tenets.filter(active).length, "tenet") +
+      " // " +
+      plural(live.length, "measure"),
+    Stacks: plural(db.stacks.length, "stack"),
     Automations: pending + " pending",
     Analysis: "Analysis // local only",
     Settings: "Saved on this device",
@@ -1404,7 +1684,11 @@ function App() {
             </button>
             ALIGN
           </strong>
-          <nav>
+          <nav
+            style={{
+              "--tab": tabs.indexOf(page === "Automations" ? "Library" : page),
+            }}
+          >
             {tabs.map((p) => (
               <button
                 key={p}
@@ -1476,7 +1760,7 @@ function App() {
                 {selected && <button onClick={() => select("")}>Today</button>}
               </div>
             )}
-            <h1>
+            <h1 key={page}>
               {
                 {
                   Today: db.name
@@ -1522,6 +1806,7 @@ function App() {
               modal,
               nav: go,
               affirm: () => setAffirming(true),
+              hideSetup: () => update("setupHidden", true),
             }}
           />
         )}
@@ -1529,7 +1814,7 @@ function App() {
           <Library {...{ db, update, edit, type, setType }} />
         )}
         {page === "Stacks" && (
-          <Stacks {...{ db, edit, update, record, patch, modal }} />
+          <Stacks {...{ db, edit, update, record, patch, mark, modal }} />
         )}
         {page === "Analysis" && <Analysis db={db} day={day} />}
         {page === "Settings" && (

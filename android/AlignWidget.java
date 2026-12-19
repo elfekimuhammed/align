@@ -46,6 +46,11 @@ public class AlignWidget extends AppWidgetProvider {
         if (ids.length > 0) mgr.updateAppWidget(ids, views(c));
     }
 
+    static String duration(int m) {
+        int h = m / 60, r = m % 60;
+        return h == 0 ? r + " min" : r == 0 ? h + " h" : h + " h " + r + " min";
+    }
+
     static RemoteViews views(Context c) {
         String pkg = c.getPackageName();
         RemoteViews rv = new RemoteViews(pkg, c.getResources().getIdentifier("align_widget", "layout", pkg));
@@ -76,6 +81,8 @@ public class AlignWidget extends AppWidgetProvider {
             String sub = item.has("per")
                 ? item.optInt("count") + " of " + item.optInt("per") + " this week"
                 : "s".equals(item.optString("k")) ? item.optString("steps") : "Today";
+            int mins = item.optInt("mins");
+            if (mins > 0) sub = (sub.isEmpty() ? "" : sub + " \u00b7 ") + duration(mins);
             rv.setTextViewText(id(c, "name" + i), item.optString("name"));
             rv.setTextViewText(id(c, "sub" + i), sub);
             rv.setTextViewText(id(c, "btn" + i), isDone ? "\u2713 Done" : "Done");

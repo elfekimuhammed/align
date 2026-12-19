@@ -7,6 +7,6 @@
     android:targetCellWidth="4"
     android:targetCellHeight="3"
     android:resizeMode="horizontal|vertical"
-    android:updatePeriodMillis="0"
+    android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/align_widget"
     android:widgetCategory="home_screen"/>

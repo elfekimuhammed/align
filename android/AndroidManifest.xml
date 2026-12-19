@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="4" android:versionName="0.3.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="5" android:versionName="0.4.0">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -8,6 +8,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+  <uses-permission android:name="android.permission.VIBRATE"/>
   <application android:icon="@mipmap/align" android:roundIcon="@mipmap/align" android:allowBackup="false" android:label="ALIGN" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
     <receiver android:name=".AlignWidget" android:exported="true" android:label="ALIGN today">
       <intent-filter>
