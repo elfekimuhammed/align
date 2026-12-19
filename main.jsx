@@ -17,6 +17,7 @@ import Field from "./Field";
 import { colorOf, UNLINKED } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
 import { Meter, Pulse, focus } from "./Signals";
+import { breakdown, segments } from "./breakdown";
 import { widgetState, applyWidget } from "./widget";
 import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
@@ -36,6 +37,7 @@ import {
   weighted,
   reorder,
   compare,
+  logDone,
 } from "./model";
 
 const key = "align.personal.v1",
@@ -517,6 +519,7 @@ function Today({
   day,
   record,
   patch,
+  mark,
   manage,
   edit,
   modal,
@@ -595,9 +598,12 @@ function Today({
                             className={done ? "chip" : "chip go"}
                             aria-pressed={done}
                             aria-label={(done ? "Undo " : "Done: ") + c.name}
-                            onClick={() =>
-                              put("actual", c.id, done ? undefined : c.target)
-                            }
+                            onClick={() => {
+                              const actual = { ...record.actual };
+                              if (done) delete actual[c.id];
+                              else actual[c.id] = c.target;
+                              mark("commitment", c, !done, { actual });
+                            }}
                           >
                             {done
                               ? "✓ Done"
@@ -633,7 +639,9 @@ function Today({
                       aria-pressed={done}
                       aria-label={(done ? "Undo " : "Done: ") + st.name}
                       onClick={() =>
-                        patch({ done: { ...record.done, [st.id]: !done } })
+                        mark("stack", st, !done, {
+                          done: { ...record.done, [st.id]: !done },
+                        })
                       }
                     >
                       {done ? "✓ Done" : "Done"}
@@ -960,7 +968,10 @@ function Analysis({ db, day }) {
         }),
       ),
     ),
-    shown = from === Infinity ? 0 : from;
+    shown = from === Infinity ? 0 : from,
+    parts = breakdown(db, dates, tenets, UNLINKED),
+    SEG = 30,
+    lit = mean == null ? 0 : Math.round((mean / 5) * SEG);
   return (
     <>
       <div className="choices seg periods">
@@ -991,8 +1002,9 @@ function Analysis({ db, day }) {
           )}
         </div>
         <Meter
-          n={30}
+          n={SEG}
           value={mean}
+          colors={parts.length ? segments(parts, lit) : undefined}
           prev={delta == null ? null : avg(before)}
           label={
             mean == null
@@ -1006,6 +1018,28 @@ function Analysis({ db, day }) {
             <i /> previous {period === "YTD" ? "period" : label}{" "}
             {avg(before).toFixed(2)}
           </p>
+        )}
+        {parts.length > 0 && (
+          <div className="parts">
+            <div className="row parts-head">
+              <span>Where it comes from</span>
+              <span>share × avg = adds</span>
+            </div>
+            {parts.map((x) => (
+              <div className="part" key={x.id} style={{ "--tc": x.color }}>
+                <i />
+                <span>{x.name}</span>
+                <small>
+                  {Math.round(x.share * 100)}% × {x.mean.toFixed(2)}
+                </small>
+                <b>{x.part.toFixed(2)}</b>
+              </div>
+            ))}
+            <div className="part total">
+              <span>Weighted average</span>
+              <b>{mean.toFixed(2)}</b>
+            </div>
+          </div>
         )}
         {!all.length && <p>Rate a measure on Today to start your history.</p>}
       </div>
@@ -1021,6 +1055,12 @@ function Analysis({ db, day }) {
           <div className="row readout-head">
             <h2>Tenets</h2>
             <small>
+              {weeks.length > 1
+                ? fmtShort(shift(weekStart(start), 7 * shown)) +
+                  " – " +
+                  fmtShort(weekStart(day)) +
+                  " · "
+                : ""}
               {weeks.length - shown}{" "}
               {weeks.length - shown === 1 ? "week" : "weeks"}
             </small>
@@ -1048,12 +1088,6 @@ function Analysis({ db, day }) {
               )}
             </div>
           ))}
-          {weeks.length > 1 && tenets.some((t) => t.n) && (
-            <div className="row weeks-axis">
-              <span>{fmtShort(shift(weekStart(start), 7 * shown))}</span>
-              <span>{fmtShort(weekStart(day))}</span>
-            </div>
-          )}
           {weeks.length < 2 && (
             <p className="readout-note">Pick 30D or longer to see each week.</p>
           )}
@@ -1067,6 +1101,46 @@ function Analysis({ db, day }) {
         }}
       />
     </>
+  );
+}
+// Every Done and Undo on commitments and stacks, newest first.
+function DoneLog({ db }) {
+  const [all, setAll] = useState(false);
+  const log = (db.log || []).slice().reverse(),
+    shown = all ? log : log.slice(0, 12),
+    when = (at) =>
+      new Date(at).toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+  return (
+    <Panel title="Done log" action={<small>{log.length} entries</small>}>
+      {log.length ? (
+        <ol className="donelog">
+          {shown.map((e, i) => (
+            <li key={log.length - i} data-undo={!e.done || undefined}>
+              <time dateTime={e.at}>{when(e.at)}</time>
+              <b>{e.done ? "✓" : "↺"}</b>
+              <span>{e.name}</span>
+              <small>
+                {e.kind}
+                {e.via === "widget" ? " · widget" : ""}
+                {e.day !== dateKey(new Date(e.at)) ? " · for " + e.day : ""}
+              </small>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p>Tap Done on a commitment or stack and it shows up here.</p>
+      )}
+      {log.length > 12 && (
+        <button className="chip" onClick={() => setAll(!all)}>
+          {all ? "Show recent" : "Show all " + log.length}
+        </button>
+      )}
+    </Panel>
   );
 }
 function Settings({ status, db, update, replace, hue }) {
@@ -1154,6 +1228,7 @@ function Settings({ status, db, update, replace, hue }) {
           Motion {db.motion ? "on" : "off"}
         </button>
       </Panel>
+      <DoneLog db={db} />
       <Panel title="Your data">
         <p>
           Saved only on this device. Export a private backup before
@@ -1252,6 +1327,17 @@ function App() {
     record = db.days[day] || {};
   const update = (k, v) => set((prev) => ({ ...prev, [k]: v }));
   const patch = (v) => set((prev) => manual(prev, day, v));
+  // A Done / Undo tap: apply it and keep it in the log.
+  const mark = (kind, item, done, v) =>
+    set((prev) =>
+      logDone(manual(prev, day, v), {
+        kind,
+        id: item.id,
+        name: item.name,
+        day,
+        done,
+      }),
+    );
   const pending = (db.rules || []).filter(
     (r) => !r.auto && evaluate(db, today, r, status).state === "Ready",
   ).length;
@@ -1430,6 +1516,7 @@ function App() {
               day,
               record,
               patch,
+              mark,
               manage,
               edit,
               modal,

@@ -1,7 +1,7 @@
 // The Android home-screen widget can't read the app's storage, so the app
 // hands it a small list for today, and the widget queues taps for the app to
 // apply the next time it opens.
-import { due, isDone, weekCount } from "./model.js";
+import { due, isDone, logDone, weekCount } from "./model.js";
 import { manual } from "./rules.js";
 
 const MAX = 6;
@@ -34,20 +34,34 @@ export function widgetState(db, day) {
   return { day, name: db.name || "", items: items.slice(0, MAX) };
 }
 
-// One queued tap: { k: "c" | "s", id, day, done }.
+// One queued tap: { k: "c" | "s", id, day, done, t } (t = tap time, ms).
 export function applyWidget(db, e) {
   if (!e || typeof e.id !== "string" || !/^\d{4}-\d\d-\d\d$/.test(e.day))
     return db;
-  const row = db.days[e.day] || {};
+  const row = db.days[e.day] || {},
+    at = Number.isFinite(e.t) ? new Date(e.t) : new Date(),
+    entry = (kind, x) => ({
+      kind,
+      id: x.id,
+      name: x.name,
+      day: e.day,
+      done: !!e.done,
+      via: "widget",
+    });
   if (e.k === "c") {
     const c = db.commitments.find((x) => x.id === e.id);
     if (!c) return db;
     const actual = { ...row.actual };
     if (e.done) actual[c.id] = c.target;
     else delete actual[c.id];
-    return manual(db, e.day, { actual });
+    return logDone(manual(db, e.day, { actual }), entry("commitment", c), at);
   }
-  if (e.k === "s" && db.stacks.some((x) => x.id === e.id))
-    return manual(db, e.day, { done: { ...row.done, [e.id]: !!e.done } });
+  const s = db.stacks.find((x) => x.id === e.id);
+  if (e.k === "s" && s)
+    return logDone(
+      manual(db, e.day, { done: { ...row.done, [e.id]: !!e.done } }),
+      entry("stack", s),
+      at,
+    );
   return db;
 }

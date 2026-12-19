@@ -1072,6 +1072,95 @@ form .row label {
   position: relative;
   margin-bottom: 18px;
 }
+/* the top card: number, composition meter, breakdown */
+.readout {
+  padding: 16px 16px 14px;
+  border: 1px solid var(--edge);
+  background:
+    radial-gradient(
+      120% 80% at 0% 0%,
+      color-mix(in srgb, var(--c1) 9%, transparent),
+      transparent 60%
+    ),
+    #0a0f18;
+}
+.readout::before,
+.readout::after,
+.signal::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+.readout::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1px solid var(--c1);
+  border-left: 1px solid var(--c1);
+}
+.readout::after {
+  right: -1px;
+  bottom: -1px;
+  border-right: 1px solid var(--c1);
+  border-bottom: 1px solid var(--c1);
+}
+.parts {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed #1e2738;
+  font: var(--mono);
+  text-transform: uppercase;
+}
+.parts-head {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #56627a;
+  margin-bottom: 6px;
+}
+.part {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.part i {
+  width: 8px;
+  height: 8px;
+  background: var(--tc);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tc) 60%, transparent);
+}
+.part span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tc);
+}
+.part small {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--mut);
+}
+.part b {
+  text-align: right;
+  font-weight: 600;
+  color: var(--ink);
+}
+.part.total {
+  grid-template-columns: minmax(0, 1fr) 44px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #1e2738;
+}
+.part.total span {
+  color: var(--mut);
+}
+.part.total b {
+  color: var(--c1);
+}
 .readout-head h2 {
   margin: 0;
   font: var(--mono);
@@ -1191,7 +1280,7 @@ form .row label {
 }
 
 .focus {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   padding: 10px 12px;
   border-left: 2px solid var(--c1);
   background: color-mix(in srgb, var(--c1) 6%, transparent);
@@ -1225,8 +1314,19 @@ form .row label {
 }
 
 .signal {
-  padding: 12px 0;
-  border-bottom: 1px solid #141c2a;
+  position: relative;
+  margin-top: 10px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--edge);
+  background: #0a0f18;
+}
+.signal::before {
+  top: -1px;
+  left: -1px;
+  width: 3px;
+  height: calc(100% + 2px);
+  background: var(--tc);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tc) 50%, transparent);
 }
 .signal-top {
   display: grid;
@@ -1684,4 +1784,44 @@ form .row label {
   .affirm-block {
     animation: none;
   }
+}
+
+/* done log */
+.donelog {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font: var(--mono);
+  font-size: 11px;
+}
+.donelog li {
+  display: grid;
+  grid-template-columns: auto 14px minmax(0, 1fr);
+  gap: 2px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #141c2a;
+}
+.donelog time {
+  color: var(--mut);
+  letter-spacing: 0.04em;
+}
+.donelog b {
+  color: #6dffb0;
+}
+.donelog li[data-undo] b,
+.donelog li[data-undo] span {
+  color: var(--mut);
+}
+.donelog span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.donelog small {
+  grid-column: 3;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #56627a;
 }

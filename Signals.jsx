@@ -2,7 +2,7 @@ import React from "react";
 
 // Segmented meter on a 0–5 scale. Lit segments boot up one after another;
 // `prev` drops a tick where the previous period ended up.
-export function Meter({ value, prev, n = 20, color, label }) {
+export function Meter({ value, prev, n = 20, color, colors, label }) {
   const lit = value == null ? 0 : Math.round((value / 5) * n),
     mark =
       prev == null
@@ -10,7 +10,7 @@ export function Meter({ value, prev, n = 20, color, label }) {
         : Math.min(n - 1, Math.max(0, Math.round((prev / 5) * n) - 1));
   return (
     <div
-      className={color ? "meter" : "meter grad"}
+      className={color || colors ? "meter" : "meter grad"}
       style={{ "--n": n, ...(color ? { "--tc": color } : {}) }}
       role="img"
       aria-label={label}
@@ -18,7 +18,7 @@ export function Meter({ value, prev, n = 20, color, label }) {
       {Array.from({ length: n }, (_, i) => (
         <i
           key={i}
-          style={{ "--i": i }}
+          style={colors?.[i] ? { "--i": i, "--tc": colors[i] } : { "--i": i }}
           data-on={i < lit || undefined}
           data-mark={i === mark || undefined}
         />

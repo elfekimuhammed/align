@@ -108,7 +108,7 @@ public class AlignWidget extends AppWidgetProvider {
             }
             JSONArray queue = new JSONArray(p.getString("queue", "[]"));
             queue.put(new JSONObject().put("k", item.optString("k")).put("id", item.optString("id"))
-                .put("day", day).put("done", next));
+                .put("day", day).put("done", next).put("t", System.currentTimeMillis()));
             p.edit().putString("state", state.toString()).putString("queue", queue.toString()).apply();
         } catch (Exception ignored) { }
         refresh(c);

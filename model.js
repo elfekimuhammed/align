@@ -113,6 +113,7 @@ export function validate(db) {
         r.min > 0,
     ) &&
     (db.rules == null || Array.isArray(db.rules)) &&
+    (db.log == null || list(db.log, logEntry)) &&
     record(db.days) &&
     Object.entries(db.days).every(
       ([d, v]) =>
@@ -147,6 +148,31 @@ export function validate(db) {
     )
   );
 }
+// Every Done / Undo on a commitment or stack, newest last, capped.
+export const LOG_MAX = 2000;
+export function logDone(db, e, at = new Date()) {
+  const entry = {
+    at: at.toISOString(),
+    day: e.day,
+    kind: e.kind,
+    id: e.id,
+    name: e.name,
+    done: e.done,
+    via: e.via || "app",
+  };
+  return { ...db, log: [...(db.log || []), entry].slice(-LOG_MAX) };
+}
+const logEntry = (x) =>
+  x &&
+  typeof x === "object" &&
+  typeof x.at === "string" &&
+  !Number.isNaN(Date.parse(x.at)) &&
+  /^\d{4}-\d\d-\d\d$/.test(x.day) &&
+  ["commitment", "stack"].includes(x.kind) &&
+  typeof x.id === "string" &&
+  typeof x.name === "string" &&
+  typeof x.done === "boolean" &&
+  ["app", "widget"].includes(x.via);
 export const scheduled = (c, d) =>
   d >= c.start &&
   (!c.archived || d < c.archived) &&

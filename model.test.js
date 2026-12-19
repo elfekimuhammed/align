@@ -12,7 +12,9 @@ import {
   weekStart,
   weekCount,
   weighted,
+  logDone,
 } from "./model.js";
+import { breakdown, segments } from "./breakdown.js";
 import { sample } from "./fixture.js";
 import { widgetState, applyWidget } from "./widget.js";
 const commitment = (extra) => ({
@@ -186,9 +188,95 @@ test("widget taps apply to the right day", () => {
     done: false,
   });
   assert.equal(next.days["2026-12-19"].actual[c.id], undefined);
+  assert.deepEqual(
+    next.log.map((e) => [e.kind, e.done, e.via]),
+    [
+      ["commitment", true, "widget"],
+      ["stack", true, "widget"],
+      ["commitment", false, "widget"],
+    ],
+  );
   assert.equal(
     applyWidget(next, { k: "c", id: "nope", day: "2026-12-19", done: true }),
     next,
   );
   assert.ok(validate(next));
+});
+
+test("done taps are logged, capped and validated", () => {
+  let db = { ...initial(), commitments: [commitment()] };
+  const at = new Date("2026-12-19T08:15:00Z");
+  db = logDone(
+    db,
+    {
+      kind: "commitment",
+      id: "c1",
+      name: "Exercise",
+      day: "2026-12-19",
+      done: true,
+    },
+    at,
+  );
+  assert.deepEqual(db.log, [
+    {
+      at: at.toISOString(),
+      day: "2026-12-19",
+      kind: "commitment",
+      id: "c1",
+      name: "Exercise",
+      done: true,
+      via: "app",
+    },
+  ]);
+  assert.ok(validate(db));
+  assert.equal(
+    validate({ ...db, log: [{ ...db.log[0], kind: "nap" }] }),
+    false,
+  );
+  for (let i = 0; i < 2100; i++)
+    db = logDone(
+      db,
+      {
+        kind: "stack",
+        id: "s",
+        name: "S",
+        day: "2026-12-19",
+        done: i % 2 === 0,
+      },
+      at,
+    );
+  assert.equal(db.log.length, 2000);
+});
+
+test("the tenet breakdown adds up to the average", () => {
+  const db = {
+    ...initial(),
+    tenets: [
+      { id: "a", name: "A" },
+      { id: "b", name: "B" },
+    ],
+    points: [
+      { id: "p", name: "P", tags: ["a"] },
+      { id: "q", name: "Q", tags: ["a", "b"] },
+      { id: "r", name: "R", tags: [] },
+    ],
+    days: {
+      "2026-12-18": { ratings: { p: 5, q: 2, r: 3 } },
+      "2026-12-19": { ratings: { p: 4, q: 0 } },
+    },
+  };
+  const parts = breakdown(
+    db,
+    ["2026-12-18", "2026-12-19"],
+    db.tenets.map((t) => ({ ...t, color: "#fff" })),
+    "#999",
+  );
+  const sum = parts.reduce((s, x) => s + x.part, 0);
+  assert.ok(Math.abs(sum - (5 + 2 + 3 + 4) / 4) < 1e-9);
+  assert.deepEqual(
+    parts.map((x) => x.id),
+    ["a", "b", "other"],
+  );
+  assert.ok(Math.abs(parts[0].share - 2.5 / 4) < 1e-9);
+  assert.equal(segments(parts, 10).length, 10);
 });
