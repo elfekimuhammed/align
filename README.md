@@ -1,6 +1,6 @@
 # ALIGN
 
-A local-first personal check-in and routine planner. [Download the Android APK](../../releases/download/latest/ALIGN.apk) or download [the standalone HTML](../../raw/main/builds/ALIGN.html) and open it in a modern browser.
+A local-first personal check-in and routine planner. [Download the Android APK](https://github.com/elfekimuhammed/align/releases/tag/latest) or download [the standalone HTML](../../raw/main/builds/ALIGN.html) and open it in a modern browser.
 
 ## Getting started
 
@@ -13,7 +13,7 @@ A fresh install is empty. **Today** walks you through writing your first tenet, 
 - **Today** also shows each habit stack so you can tick off steps without leaving the check-in.
 - **Settings** picks a colour palette (ten blue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
 
-Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Every APK from GitHub Actions is signed with the same release key, so each new build installs over the last one. Builds signed with any other key, including earlier test builds, need a fresh install. No account, internet permission or cloud sync.
+Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Updates to the regular app require its original signing key. Preview installations have separate storage and a temporary signing key. No account, internet permission or cloud sync.
 
 ## Development
 
@@ -23,12 +23,12 @@ For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Se
 
 ### Release builds
 
-`.github/workflows/android.yml` builds the APK on every push to main, or by hand from the Actions tab. It uploads the APK as the `ALIGN-apk` workflow artifact and to the `latest` release. It signs with the keystore in two repository secrets (Settings › Secrets and variables › Actions):
+`.github/workflows/android.yml` builds the APK on every push to main, or by hand from the Actions tab. Each merge produces an `ALIGN-apk` artifact. The newest main build publishes to the `latest` release when signed with both repository secrets (Settings › Secrets and variables › Actions):
 
 - `ALIGN_KEYSTORE_BASE64`: the PKCS12 keystore, base64-encoded on one line (`base64 -w0 align-release.p12`).
 - `ALIGN_KEY_PASSWORD`: its store and key password (alias `align`).
 
-The workflow fails rather than sign with a different key if either secret is missing. Keep a private backup of the keystore: Android only accepts updates signed with the same key.
+If both secrets are absent, Actions publishes [ALIGN Preview](https://github.com/elfekimuhammed/align/releases/download/preview/ALIGN.apk) under a separate Android package with a fresh certificate per run. Export your preview data before uninstalling a previous preview. The regular app stays untouched. If only one secret is present, the build fails to flag incomplete configuration. Keep a private backup of the original keystore.
 
 
 ## Automations and phone signals (0.2)
