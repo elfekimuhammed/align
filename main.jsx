@@ -1,3 +1,4 @@
+import logo from "./align.svg?inline";
 import Automations from "./Automations";
 import { manual, runRules, evaluate } from "./rules";
 import {
@@ -1094,7 +1095,10 @@ function App() {
     >
       <header>
         <div className="wrap row">
-          <strong>ALIGN</strong>
+          <strong>
+            <img src={logo} alt="" />
+            ALIGN
+          </strong>
           <nav>
             {tabs.map((p) => (
               <button
@@ -1201,4 +1205,5 @@ function App() {
     </div>
   );
 }
+document.querySelector('link[rel="icon"]').href = logo;
 createRoot(document.getElementById("root")).render(<App />);

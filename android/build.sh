@@ -7,7 +7,7 @@ npm run build
 out=$(mktemp -d)
 mkdir -p "$out/classes" "$out/assets"
 cp dist/index.html "$out/assets/"
-"$BUILD_TOOLS/aapt" package -f -M android/AndroidManifest.xml -A "$out/assets" -I "$ANDROID_JAR" -F "$out/base.apk"
+"$BUILD_TOOLS/aapt" package -f -M android/AndroidManifest.xml -S android/res -A "$out/assets" -I "$ANDROID_JAR" -F "$out/base.apk"
 if [[ -n "${ECJ:-}" ]]; then
   java -jar "$ECJ" -1.8 -proc:none -bootclasspath "$ANDROID_JAR:$BUILD_TOOLS/core-lambda-stubs.jar" -d "$out/classes" android/*.java
 else
