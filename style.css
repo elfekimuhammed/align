@@ -1055,112 +1055,633 @@ form .row label {
   margin: 0 0 16px;
 }
 
-/* analysis: landscape, waves and ring */
+/* analysis: HUD cards and a plain weekly line chart */
 .headline {
   font-size: 16px;
   color: var(--ink);
   margin: 0 0 16px;
-  max-width: 60ch;
 }
-.terrain {
-  display: block;
-  width: 100%;
-  margin: 6px 0 4px;
-  cursor: pointer;
-  -webkit-mask-image: radial-gradient(
-    130% 100% at 45% 60%,
-    #000 62%,
-    transparent
-  );
-  mask-image: radial-gradient(120% 95% at 45% 70%, #000 55%, transparent 98%);
-}
-.focus .terrain {
-  cursor: default;
+.periods {
   margin-bottom: 14px;
 }
-.trend {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(70px, 1.1fr) auto;
-  align-items: center;
-  gap: 14px;
+/* Analysis: a terminal readout. Each question gets one visual —
+   how am I doing (number + meter), better or worse (previous-period tick),
+   what needs attention (focus line), how each tenet moves (weekly pulse). */
+.readout,
+.signals {
+  position: relative;
+  margin-bottom: 18px;
 }
-.tenet-row {
-  width: 100%;
-  text-align: left;
-  color: var(--ink);
-  font: inherit;
-  white-space: normal;
-  padding: 14px 0 14px 12px;
-  border-top: 1px solid var(--line);
-  border-left: 3px solid var(--tone);
-}
-.tenet-row:enabled:hover {
-  filter: none;
-  background: #ffffff05;
-}
-.trend small {
-  color: var(--mut);
+.readout-head h2 {
+  margin: 0;
+  font: var(--mono);
   font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--mut);
 }
-.wave {
-  display: block;
+.readout-head small {
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.hud-big {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 6px 0 12px;
+}
+.hud-big b {
+  font:
+    700 84px/0.9 "Space Grotesk Variable",
+    sans-serif;
+  letter-spacing: -0.06em;
+  background: var(--grad);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--c2) 35%, transparent));
+  animation: sheen 9s linear infinite;
+}
+.hud-big .of {
+  font: var(--mono);
+  font-size: 13px;
+  color: var(--mut);
+}
+.hud-big small {
+  margin-left: auto;
+  font: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.hud-big .up {
+  color: #6dffb0;
+}
+.hud-big .down {
+  color: #ff9a8a;
+}
+@keyframes sheen {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+.meter {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  gap: 3px;
+  height: 10px;
+}
+.readout .meter {
+  height: 18px;
+}
+.meter i {
+  position: relative;
+  background: color-mix(in srgb, var(--tc, var(--c1)) 12%, #070a10);
+}
+.meter i[data-on] {
+  background: var(--tc);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tc) 55%, transparent);
+  animation: boot 0.35s calc(var(--i) * 28ms) both;
+}
+.meter.grad i[data-on] {
+  --tc: color-mix(
+    in oklab,
+    var(--c3) calc(var(--i) / var(--n) * 100%),
+    var(--c1)
+  );
+}
+.meter i[data-mark]::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  bottom: -5px;
+  width: 1px;
+  background: var(--ink);
+}
+@keyframes boot {
+  from {
+    opacity: 0.05;
+    filter: brightness(3);
+  }
+  60% {
+    opacity: 1;
+    filter: brightness(1.8);
+  }
+}
+.readout-note {
+  margin: 10px 0 0;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.readout-note i {
+  display: inline-block;
+  width: 1px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  background: var(--ink);
+}
+
+.focus {
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--c1);
+  background: color-mix(in srgb, var(--c1) 6%, transparent);
+  font: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.focus span {
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.focus b {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  margin-left: 6px;
+  vertical-align: -2px;
+  background: var(--c1);
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.signal {
+  padding: 12px 0;
+  border-bottom: 1px solid #141c2a;
+}
+.signal-top {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 42% 40px;
+  align-items: center;
+  gap: 10px;
+  font: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.signal-n {
+  color: var(--mut);
+}
+.signal-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tc);
+}
+.signal-top b {
+  text-align: right;
+  font-weight: 600;
+  color: var(--ink);
+}
+.weeks {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 30px;
+  margin: 10px 0 0 26px;
+}
+.weeks span {
+  flex: 1;
+  min-width: 1px;
+  height: calc(var(--h) * 100%);
+  background: color-mix(in srgb, var(--tc) 45%, transparent);
+  transform-origin: bottom;
+  animation: rise 0.5s calc(var(--i) * var(--step, 22ms)) both;
+}
+.weeks span[data-now] {
+  background: var(--tc);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--tc) 60%, transparent);
+}
+.weeks span[data-gap] {
+  height: 2px;
+  background: #1e2738;
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+.weeks-axis {
+  margin: 8px 0 0 26px;
+  font: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #56627a;
+}
+.still .meter i,
+.still .weeks span,
+.still .hud-big b,
+.still .cursor {
+  animation: none;
+}
+
+/* commitments and stacks: one tap */
+.cgroup + .cgroup {
+  margin-top: 14px;
+}
+.cgroup h4 {
+  margin: 4px 0 2px;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--c1);
+}
+.commit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.commit h3 {
+  margin: 0 0 4px;
+}
+.commit small {
+  color: var(--mut);
+}
+.commit > button {
+  flex: none;
+  min-width: 92px;
+  min-height: 44px;
+}
+.chip.go {
+  border-color: var(--c1);
+  color: var(--ink);
+}
+.quota {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.quota i {
+  width: 22px;
+  height: 6px;
+  background: #1b2435;
+}
+.quota i[data-on] {
+  background: var(--grad);
+  background-size: 300% 100%;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--c1) 50%, transparent);
+}
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--edge);
+  margin-top: 10px;
+}
+.stepper button {
+  min-width: 52px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--c1);
+  font-size: 20px;
+}
+.stepper b {
+  display: grid;
+  place-items: center;
+  min-width: 64px;
+  font:
+    700 24px "Space Grotesk Variable",
+    sans-serif;
+  border-left: 1px solid var(--edge);
+  border-right: 1px solid var(--edge);
+}
+
+/* affirmations and welcome: a full-screen, quiet stage */
+.affirm-cta {
+  position: relative;
+  display: grid;
+  gap: 4px;
   width: 100%;
-  height: 40px;
+  margin: 0 0 18px;
+  padding: 18px 48px 18px 18px;
+  text-align: left;
+  white-space: normal;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--c1) 16%, transparent),
+      transparent 70%
+    ),
+    #0a0f18;
+  box-shadow: 4px 4px 0 #000;
 }
-.score {
+.affirm-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--grad);
+  background-size: 300% 100%;
+  animation: drift 12s ease-in-out infinite alternate;
+}
+.affirm-cta small {
+  font: var(--mono);
+  font-size: 10px;
+  color: var(--c1);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.affirm-cta b {
+  font:
+    700 22px/1.1 "Space Grotesk Variable",
+    sans-serif;
+}
+.affirm-cta span {
+  color: var(--mut);
+}
+.affirm-cta > i {
+  position: absolute;
+  right: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-style: normal;
+  font-size: 22px;
+  color: var(--c1);
+}
+.affirm {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  min-width: 52px;
+  background: #05080d;
+  color: var(--ink);
+  animation: fade 0.5s ease both;
 }
-.score b {
+.affirm .field {
+  position: absolute;
+  inset: auto 0 0;
+  height: 46%;
+  width: 100%;
+  opacity: 0.55;
+  pointer-events: none;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+.affirm-top {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 18px;
+}
+.affirm-top small {
+  font: var(--mono);
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+.affirm-top button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+}
+.affirm-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  padding: 0 28px;
+  cursor: pointer;
+}
+.affirm-card {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.affirm-card small {
+  font: var(--mono);
+  color: var(--tone);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+.affirm-card h2 {
+  margin: 0;
   font:
-    700 24px/1 "Space Grotesk Variable",
+    700 clamp(34px, 10vw, 60px)/1.02 "Space Grotesk Variable",
+    sans-serif;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.affirm-card h2.typed {
+  color: var(--ink);
+  text-shadow: 0 0 30px color-mix(in srgb, var(--tone) 45%, transparent);
+}
+.affirm-card p {
+  margin: 0;
+  font-size: clamp(20px, 5.6vw, 28px);
+  line-height: 1.4;
+  color: #c9d3e3;
+  border-left: 2px solid var(--tone);
+  padding-left: 16px;
+}
+.caret {
+  display: inline-block;
+  width: 0.08em;
+  height: 0.9em;
+  margin-left: 3px;
+  vertical-align: -0.08em;
+  background: var(--tone);
+  animation: blink 1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+.affirm-bar {
+  position: relative;
+  display: grid;
+  gap: 18px;
+  padding: 16px 28px 28px;
+}
+.affirm-bar .primary {
+  min-height: 56px;
+  font-size: 16px;
+}
+.affirm-dots {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.affirm-dots i {
+  width: 22px;
+  height: 3px;
+  background: #222c3d;
+  transition: background 0.4s;
+}
+.welcome-mark {
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--edge);
+}
+.welcome input {
+  font-size: 20px;
+  min-height: 56px;
+}
+.welcome .row {
+  justify-content: space-between;
+}
+.welcome .affirm-stage {
+  cursor: default;
+}
+.quiet {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--mut);
+}
+@media (prefers-reduced-motion: reduce) {
+  .affirm,
+  .affirm-card,
+  .score-card {
+    animation: none;
+  }
+  .caret {
+    animation: none;
+  }
+}
+.affirm-cta span {
+  font:
+    400 15px/1.45 "Space Grotesk Variable",
+    sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* stacking affirmations */
+.affirm-scroll {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 26px 120px;
+  cursor: pointer;
+}
+.affirm-persona small {
+  font: var(--mono);
+  color: var(--mut);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.affirm-persona h2 {
+  margin: 8px 0 6px;
+  font:
+    700 24px/1.2 "Space Grotesk Variable",
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.affirm-block {
+  margin-top: 26px;
+  padding-left: 16px;
+  border-left: 2px solid var(--tone);
+  opacity: 0.4;
+  transition: opacity 0.8s ease;
+  animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.affirm-block.new,
+.complete .affirm-block {
+  opacity: 1;
+}
+.affirm-block small {
+  font: var(--mono);
+  color: var(--tone);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.affirm-block h3 {
+  margin: 6px 0;
+  font:
+    700 clamp(28px, 8.5vw, 44px)/1.05 "Space Grotesk Variable",
     sans-serif;
   letter-spacing: -0.03em;
 }
-.delta {
-  font-size: 10px;
-  color: var(--ink);
-  letter-spacing: 0.04em;
+.affirm-block.new h3,
+.complete .affirm-block h3 {
+  text-shadow: 0 0 26px color-mix(in srgb, var(--tone) 60%, transparent);
 }
-.delta.down {
+.affirm-block p {
+  margin: 0;
+  font-size: clamp(17px, 4.8vw, 22px);
+  line-height: 1.45;
+  color: #c9d3e3;
+}
+.affirm-next {
+  margin-top: 26px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--edge);
+  font: var(--mono);
+  color: #3a465c;
+  letter-spacing: 0.16em;
+}
+.affirm-end {
+  margin-top: 30px;
+  display: grid;
+}
+.affirm-end .primary {
+  min-height: 56px;
+}
+.affirm-tap {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
   color: var(--mut);
 }
-.focus {
-  border-top: 3px solid var(--tone);
+.affirm-tap i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c1);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--c1) 18%, transparent),
+    0 0 0 12px color-mix(in srgb, var(--c1) 8%, transparent);
 }
-.hero-stat {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  flex-wrap: wrap;
-  padding: 12px 0 8px;
-}
-.hero-stat p {
-  max-width: 40ch;
-}
-.ring-gauge .track-ring {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 10;
-}
-.ring-gauge .value-ring {
-  fill: none;
-  stroke-width: 10;
-  stroke-linecap: round;
-  transition: stroke-dasharray 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.ring-num {
-  fill: var(--ink);
-  font:
-    700 30px "Space Grotesk Variable",
-    sans-serif;
-}
-.ring-of {
-  fill: var(--mut);
-  font:
-    500 10px "IBM Plex Mono",
-    monospace;
+@media (prefers-reduced-motion: reduce) {
+  .affirm-block {
+    animation: none;
+  }
 }

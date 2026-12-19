@@ -8,8 +8,23 @@ import {
   scheduled,
   reorder,
   compare,
+  due,
+  weekStart,
+  weekCount,
+  weighted,
 } from "./model.js";
 import { sample } from "./fixture.js";
+import { widgetState, applyWidget } from "./widget.js";
+const commitment = (extra) => ({
+  id: "c1",
+  name: "Exercise",
+  tags: [],
+  target: 1,
+  unit: "times",
+  start: "2026-01-01",
+  week: [0, 1, 2, 3, 4, 5, 6],
+  ...extra,
+});
 test("skips and blanks do not count and stress is never inverted", () => {
   const db = sample(),
     point = db.points[0],
@@ -121,4 +136,59 @@ test("a fresh install has no preloaded library", () => {
     assert.deepEqual(db[k], []);
   assert.ok(validate(db));
   assert.equal(validate({ ...db, palette: 3 }), false);
+  assert.equal(db.name, null);
+  assert.ok(validate({ ...db, name: "Alex" }));
+  assert.equal(validate({ ...db, name: 5 }), false);
+});
+
+test("weekly quotas count done days from Monday", () => {
+  const db = sample();
+  const c = commitment({ perWeek: 3 });
+  db.commitments = [c];
+  assert.equal(weekStart("2026-12-19"), "2026-12-14");
+  assert.equal(weekStart("2026-12-14"), "2026-12-14");
+  db.days["2026-12-13"] = { actual: { [c.id]: 1 } };
+  db.days["2026-12-15"] = { actual: { [c.id]: 1 } };
+  db.days["2026-12-18"] = { actual: { [c.id]: 1 } };
+  assert.equal(weekCount(db, c, "2026-12-19"), 2);
+  assert.ok(due(c, "2026-12-19"));
+  assert.ok(validate(db));
+  assert.equal(validate({ ...db, commitments: [{ ...c, perWeek: 9 }] }), false);
+});
+
+test("a thin week is pulled toward the usual level", () => {
+  const thin = weighted([5, 5], 3),
+    full = weighted([4, 5, 4, 5, 4, 5], 3);
+  assert.ok(full > thin);
+  assert.equal(weighted([], 3), null);
+});
+
+test("widget taps apply to the right day", () => {
+  const db = sample();
+  const c = commitment();
+  db.commitments = [c];
+  const s = db.stacks[0];
+  const state = widgetState(db, "2026-12-19");
+  assert.ok(state.items.some((x) => x.id === s.id && x.k === "s"));
+  let next = applyWidget(db, {
+    k: "c",
+    id: c.id,
+    day: "2026-12-19",
+    done: true,
+  });
+  assert.equal(next.days["2026-12-19"].actual[c.id], c.target);
+  next = applyWidget(next, { k: "s", id: s.id, day: "2026-12-19", done: true });
+  assert.equal(next.days["2026-12-19"].done[s.id], true);
+  next = applyWidget(next, {
+    k: "c",
+    id: c.id,
+    day: "2026-12-19",
+    done: false,
+  });
+  assert.equal(next.days["2026-12-19"].actual[c.id], undefined);
+  assert.equal(
+    applyWidget(next, { k: "c", id: "nope", day: "2026-12-19", done: true }),
+    next,
+  );
+  assert.ok(validate(next));
 });

@@ -4,14 +4,18 @@ A local-first personal check-in and routine planner. [Download the Android APK](
 
 ## Getting started
 
-A fresh install is empty. **Today** walks you through writing your first tenet, measure, commitment and stack. Open **Library** to manage tenets, measures, commitments and automations. Each measure or commitment can link to several tenets. Nothing is prefilled.
+A fresh install asks what to call you (skip it if you like), then greets you by name on **Today**. The app is otherwise empty: **Today** walks you through writing your first tenet, measure, commitment and stack. Open **Library** to manage tenets, measures, commitments and automations. Each measure or commitment can link to several tenets. Nothing is prefilled.
 
 - **Today** records a 1–5 rating for how you handled each measure, including stress. Tap the selected rating again to clear it. Tap the date to review an earlier day.
 - **Commitments** can repeat on selected weekdays. Log the actual amount, including zero for a miss. Unlogged days remain unknown. Once you record progress, archive the old commitment and create another to revise the target.
 - **Stacks** lets you insert habits between steps and use Earlier or Later to reorder on mobile. Desktop also supports dragging. Durations are estimates and the trigger is a description.
-- **Analysis** opens with summary tiles and a rhythm calendar of daily averages, then filters by tenet and compares equal periods. Skips and blank days have no score. Each rating counts once. Trends require three ratings per period. Shared patterns compare explicitly logged outcomes with same-day ratings and require three observations per group. Current links apply to historical filters.
+- **Commitments** are a single tap: Done. Each repeats daily, on chosen days, or as a weekly quota ("3× a week"), which stays on Today until the week's count is met. Weeks start on Monday.
+- **Stacks** are a single tap too: Done marks the whole routine. Steps are listed for reading, not ticking.
+- **Affirmations** (from Today, or Affirm on My tenets) build up on one page: tap anywhere and the next tenet and its affirmation appear below the ones already read. Your persona line from Settings sits at the top.
+- **Analysis** reads like a terminal for 7D, 30D, 90D or YTD. The weighted average sits on a segmented meter, with a tick where the previous period ended. A focus line names the tenet that needs attention: the one falling most over recent weeks, or else your lowest. Each tenet then has its own meter and a bar per week. A week's score is pulled toward your usual level by five ratings' worth, so a week with two ratings can't outrank a week with six.
+- **Home-screen widget** (Android): long-press the home screen, Widgets, ALIGN today. It lists today's commitments and stacks with Done buttons. Taps are saved on the phone and applied the next time ALIGN opens; open ALIGN once a day to refresh the list.
 - **Today** also shows each habit stack so you can tick off steps without leaving the check-in.
-- **Settings** picks a colour palette (ten blue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
+- **Settings** sets your name, picks a colour palette (twelve multi-hue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
 
 Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Updates to the regular app require its original signing key. Preview installations have separate storage and a temporary signing key. No account, internet permission or cloud sync.
 

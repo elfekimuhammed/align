@@ -46,6 +46,7 @@ export function initial() {
     days: {},
     stacks: [],
     accent: "#8fd3ff",
+    name: null,
     palette: "Random",
     motion: true,
   };
@@ -75,6 +76,10 @@ export function validate(db) {
     /^#[\da-f]{6}$/i.test(db.accent) &&
     typeof db.motion === "boolean" &&
     (db.palette == null || typeof db.palette === "string") &&
+    (db.name == null ||
+      (typeof db.name === "string" && db.name.length <= 60)) &&
+    (db.persona == null ||
+      (typeof db.persona === "string" && db.persona.length <= 120)) &&
     list(db.tenets, item) &&
     list(db.points, tagged) &&
     list(
@@ -84,6 +89,8 @@ export function validate(db) {
         Number.isFinite(x.target) &&
         x.target > 0 &&
         typeof x.unit === "string" &&
+        (x.perWeek == null ||
+          (Number.isInteger(x.perWeek) && x.perWeek >= 1 && x.perWeek <= 7)) &&
         list(x.week, (n) => Number.isInteger(n) && n >= 0 && n < 7) &&
         typeof x.start === "string",
     ) &&
@@ -144,6 +151,29 @@ export const scheduled = (c, d) =>
   d >= c.start &&
   (!c.archived || d < c.archived) &&
   c.week.includes(new Date(d + "T12:00:00").getDay());
+// Weekly quotas ("3 times a week") are due every day until the week's count is met.
+export const live = (c, d) => d >= c.start && (!c.archived || d < c.archived);
+export const due = (c, d) => (c.perWeek ? live(c, d) : scheduled(c, d));
+export const isDone = (c, v) => Number.isFinite(v) && v >= c.target;
+// Weeks start on Monday.
+export function weekStart(day) {
+  const n = (new Date(day + "T12:00:00").getDay() + 6) % 7;
+  return shift(day, -n);
+}
+export function weekCount(db, c, day) {
+  const start = weekStart(day);
+  let n = 0;
+  for (let i = 0; i < 7; i++)
+    if (isDone(c, db.days[shift(start, i)]?.actual?.[c.id])) n++;
+  return n;
+}
+// A week's score is pulled toward the usual level by K ratings' worth, so a
+// week with two ratings can't outrank a week with six.
+export const K = 5;
+export const weighted = (ratings, usual) =>
+  ratings.length
+    ? (ratings.reduce((a, b) => a + b, 0) + K * usual) / (ratings.length + K)
+    : null;
 export const reorder = (items, i, j) => {
   const next = [...items];
   next.splice(j, 0, ...next.splice(i, 1));

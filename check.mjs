@@ -33,6 +33,23 @@ try {
           document.querySelector('link[rel="icon"]').href === img.src,
       ),
   );
+  await page.getByText("Welcome, Alex.").waitFor();
+  await click("Read your tenets");
+  const dialog = page.getByRole("dialog", { name: "Affirmations" });
+  await click("Begin");
+  await dialog
+    .getByText("I see possibilities rather than limitations.")
+    .waitFor();
+  for (let i = 0; i < 6; i++) {
+    if (
+      await dialog.getByRole("button", { name: "Start check-in" }).isVisible()
+    )
+      break;
+    await page.locator(".affirm-tap").click();
+  }
+  await dialog.getByText("I remain eager to learn and understand.").waitFor();
+  assert.equal(await dialog.locator(".affirm-block").count(), 4);
+  await click("Start check-in");
   await click("Stress 5");
   await click("Mood Skip");
   await click("Library");
@@ -50,11 +67,17 @@ try {
   await page.getByLabel("Name").fill("Exercise");
   await click("Health");
   await click("Care");
+  await click("Times / week");
+  await click("More");
   await click("Save commitment");
   await click("Today");
-  await click("Log actual");
-  await page.getByLabel("Actual min").fill("18");
-  await click("Save progress");
+  await click("Done: Exercise");
+  await page.getByText("1 of 4 this week").waitFor();
+  await click("Done: Morning routine");
+  assert.equal(
+    await page.getByLabel("Undo Morning routine").getAttribute("aria-pressed"),
+    "true",
+  );
   await click("Stacks");
   await click("Insert");
   await page.getByLabel("Habit", { exact: true }).fill("Water");
@@ -63,15 +86,15 @@ try {
   await click("Mark done");
   await page.reload();
   await click("Analysis");
-  await click("Open Health");
-  await page.getByText(/1 partial/).waitFor();
-  await page.getByText(/Average 5.00/).waitFor();
+  await page.locator(".hud-big b", { hasText: "5.00" }).waitFor();
+  await click("YTD");
+  await page.getByText("Weighted average · year to date").waitFor();
   await click("Today");
   await page.getByLabel("Choose date").fill("2025-10-10");
   await click("Stress 2");
   await click("Today");
   await click("Analysis");
-  await page.getByText(/Average 5.00/).waitFor();
+  await page.locator(".hud-big b", { hasText: "5.00" }).waitFor();
   await click("Settings");
   const download = page.waitForEvent("download");
   await click("Export backup");
