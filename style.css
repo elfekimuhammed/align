@@ -53,7 +53,10 @@ strong {
   font-size: 25px;
   font-weight: 750;
   letter-spacing: 5px;
-  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: white;
 }
 nav {
   gap: 34px;
@@ -584,4 +587,9 @@ article small + h3 {
     gap: 0;
     align-items: stretch;
   }
+}
+header strong img {
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 20%;
 }

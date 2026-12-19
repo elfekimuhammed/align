@@ -18,6 +18,16 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: "/tmp/m.png" });
+  assert.ok(
+    await page
+      .locator("header img")
+      .evaluate(
+        (img) =>
+          img.naturalWidth > 0 &&
+          img.src.startsWith("data:image/svg+xml") &&
+          document.querySelector('link[rel="icon"]').href === img.src,
+      ),
+  );
   await click("Stress 5");
   await click("Mood Skip");
   await click("Library");

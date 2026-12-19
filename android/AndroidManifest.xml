@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="2" android:versionName="0.2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="3" android:versionName="0.2.1">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -8,7 +8,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
-  <application android:allowBackup="false" android:label="ALIGN" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
+  <application android:icon="@mipmap/align" android:roundIcon="@mipmap/align" android:allowBackup="false" android:label="ALIGN" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false">
     <service android:name=".WorkMonitor" android:exported="false" android:foregroundServiceType="location"/>
     <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
       <intent-filter>
