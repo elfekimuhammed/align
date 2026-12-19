@@ -5,8 +5,10 @@ import {
   due,
   isDone,
   logDone,
-  stackMark,
+  stackDone,
   stackMinutes,
+  stepOf,
+  tap,
   weekCount,
 } from "./model.js";
 import { manual } from "./rules.js";
@@ -35,10 +37,10 @@ export function widgetState(db, day) {
       k: "s",
       id: s.id,
       name: s.name,
-      done: !!row.done?.[s.id],
-      settled: !!row.done?.[s.id],
-      ...(stackMinutes(s) ? { mins: stackMinutes(s) } : {}),
-      steps: s.steps.map((x) => x.name).join(" · "),
+      done: stackDone(db, row, s),
+      settled: stackDone(db, row, s),
+      ...(stackMinutes(s, db) ? { mins: stackMinutes(s, db) } : {}),
+      steps: s.steps.map((x) => stepOf(db, x).name).join(" · "),
     });
   // Open items first; done ones and met weekly quotas sink to the bottom.
   items.sort((a, b) => a.settled - b.settled);
@@ -53,30 +55,19 @@ export function widgetState(db, day) {
 export function applyWidget(db, e) {
   if (!e || typeof e.id !== "string" || !/^\d{4}-\d\d-\d\d$/.test(e.day))
     return db;
-  const row = db.days[e.day] || {},
-    at = Number.isFinite(e.t) ? new Date(e.t) : new Date(),
-    entry = (kind, x) => ({
+  const kind = { c: "commitment", s: "stack" }[e.k],
+    list = kind === "commitment" ? db.commitments : db.stacks;
+  if (!kind || !list.some((x) => x.id === e.id)) return db;
+  const at = Number.isFinite(e.t) ? new Date(e.t) : new Date(),
+    { actual, done, events } = tap(
+      db,
+      db.days[e.day] || {},
       kind,
-      id: x.id,
-      name: x.name,
-      day: e.day,
-      done: !!e.done,
-      via: "widget",
-    });
-  if (e.k === "c") {
-    const c = db.commitments.find((x) => x.id === e.id);
-    if (!c) return db;
-    const actual = { ...row.actual };
-    if (e.done) actual[c.id] = c.target;
-    else delete actual[c.id];
-    return logDone(manual(db, e.day, { actual }), entry("commitment", c), at);
-  }
-  const s = db.stacks.find((x) => x.id === e.id);
-  if (e.k === "s" && s)
-    return logDone(
-      manual(db, e.day, { done: stackMark(row, s, !!e.done) }),
-      entry("stack", s),
-      at,
+      e.id,
+      !!e.done,
     );
-  return db;
+  return events.reduce(
+    (next, x) => logDone(next, { ...x, day: e.day, via: "widget" }, at),
+    manual(db, e.day, { actual, done }),
+  );
 }

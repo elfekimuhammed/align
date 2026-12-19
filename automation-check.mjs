@@ -54,7 +54,7 @@ try {
   await click("Save link");
   await click("Approve");
   await click("Stacks");
-  await page.getByText(/1 \/ 5 done/).waitFor();
+  await page.getByText("Done all · 1 of 5").waitFor();
   await click("Library");
   await click("Automations");
   await click("Undo completion");
@@ -82,7 +82,7 @@ try {
   await click("Resume");
   await click("Undo completion");
   await click("Stacks");
-  await page.getByText(/0 \/ 5 done/).waitFor();
+  await page.getByRole("button", { name: "Done all", exact: true }).waitFor();
   console.log("Automation flow passed");
 } finally {
   await browser.close();
