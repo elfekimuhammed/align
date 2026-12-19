@@ -63,7 +63,7 @@ try {
   await click("Mark done");
   await page.reload();
   await click("Analysis");
-  await page.getByLabel("Filter by tenet").selectOption({ label: "Health" });
+  await click("Open Health");
   await page.getByText(/1 partial/).waitFor();
   await page.getByText(/Average 5.00/).waitFor();
   await click("Today");
