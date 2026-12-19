@@ -33,26 +33,20 @@ jobs:
 
       - run: npm ci
 
-      - name: Select signing mode
-        id: signing
+      - name: Select signing key
         env:
           KEYSTORE: ${{ secrets.ALIGN_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.ALIGN_KEY_PASSWORD }}
         run: |
+          # Every build is signed with the same key so each APK installs as an
+          # update. By default that is the key kept in the repo (android/align.p12,
+          # password "android"); two repository secrets can replace it.
           if [[ -n "$KEYSTORE" && -n "$PASSWORD" ]]; then
             umask 077
             printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/align-release.p12"
             echo "ALIGN_KEY=$RUNNER_TEMP/align-release.p12" >> "$GITHUB_ENV"
-          elif [[ -z "$KEYSTORE" && -z "$PASSWORD" ]]; then
-            echo "::warning::Signing secrets unavailable. Building a separate preview app with a temporary certificate."
-            echo "preview=true" >> "$GITHUB_OUTPUT"
-            sed -i -e 's/package="com.elfekimuhammed.align"/package="com.elfekimuhammed.align.preview"/' \
-              -e 's/android:name="\./android:name="com.elfekimuhammed.align./g' \
-              -e 's/android:label="ALIGN"/android:label="ALIGN Preview"/' android/AndroidManifest.xml
-            grep -q 'package="com.elfekimuhammed.align.preview"' android/AndroidManifest.xml
           else
-            echo "::error::Both signing secrets must be set together."
-            exit 1
+            echo "ALIGN_KEY=$PWD/android/align.p12" >> "$GITHUB_ENV"
           fi
 
       - name: Build and sign
@@ -75,7 +69,6 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-          PREVIEW: ${{ steps.signing.outputs.preview }}
         run: |
           if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
             echo "A newer merge is on main. This APK is available in the run artifacts."
@@ -83,12 +76,7 @@ jobs:
           fi
           tag=latest
           title="ALIGN (latest build)"
-          notes="Signed Android build from main at $GITHUB_SHA."
-          if [[ "$PREVIEW" == true ]]; then
-            tag=preview
-            title="ALIGN Preview"
-            notes="Separate test installation from $GITHUB_SHA. Temporarily signed. Export preview data before replacing an earlier preview. The regular ALIGN app is unaffected."
-          fi
+          notes="Android build from main at $GITHUB_SHA. Signed with the same key every time, so it installs over the previous version."
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --latest=false
           gh release upload "$tag" dist/ALIGN.apk --clobber
           gh release edit "$tag" --notes "$notes"

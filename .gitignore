@@ -1,3 +1,5 @@
 node_modules/
 dist/
 *.p12
+# The shared signing key: every build is signed with it so updates install.
+!android/align.p12

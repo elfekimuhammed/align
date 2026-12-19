@@ -18,7 +18,7 @@ A fresh install asks what to call you (skip it if you like), then greets you by 
 - **Home-screen widget** (Android): long-press the home screen, Widgets, ALIGN today. It lists today's commitments and stacks with their planned time and Done buttons. Taps are saved on the phone and applied the next time ALIGN opens. After midnight it clears yesterday's ticks within half an hour; open ALIGN to load the new day's list.
 - **Settings** sets your name, persona line and optional day end, picks a colour palette (twelve multi-hue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Motion off stops every animation, including the count-ups. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
 
-Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Updates to the regular app require its original signing key. Preview installations have separate storage and a temporary signing key. No account, internet permission or cloud sync.
+Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Every build is signed with the same key, so a new APK installs over the old one and keeps your data. No account, internet permission or cloud sync.
 
 ## Development
 
@@ -28,12 +28,9 @@ For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Se
 
 ### Release builds
 
-`.github/workflows/android.yml` builds the APK on every push to main, or by hand from the Actions tab. Each merge produces an `ALIGN-apk` artifact. The newest main build publishes to the `latest` release when signed with both repository secrets (Settings › Secrets and variables › Actions):
+`.github/workflows/android.yml` builds the APK on every push to main, or by hand from the Actions tab. Each merge produces an `ALIGN-apk` artifact, and the newest main build is published to the [latest release](https://github.com/elfekimuhammed/align/releases/download/latest/ALIGN.apk).
 
-- `ALIGN_KEYSTORE_BASE64`: the PKCS12 keystore, base64-encoded on one line (`base64 -w0 align-release.p12`).
-- `ALIGN_KEY_PASSWORD`: its store and key password (alias `align`).
-
-If both secrets are absent, Actions publishes [ALIGN Preview](https://github.com/elfekimuhammed/align/releases/download/preview/ALIGN.apk) under a separate Android package with a fresh certificate per run. Export your preview data before uninstalling a previous preview. The regular app stays untouched. If only one secret is present, the build fails to flag incomplete configuration. Keep a private backup of the original keystore.
+Builds are signed with `android/align.p12` (password `android`), which is kept in the repo on purpose: anyone can build an update, and this app holds no secrets worth protecting. To use a private key instead, set the repository secrets `ALIGN_KEYSTORE_BASE64` (the keystore, base64) and `ALIGN_KEY_PASSWORD`; an APK signed with a different key will not install over one signed with this key.
 
 
 ## Automations and phone signals (0.2)
