@@ -4,26 +4,27 @@ A local-first personal check-in and routine planner. [Download the test APK](../
 
 ## Getting started
 
-Open **Library** to create tenets, measures and commitments. Each measure or commitment can link to several tenets. The four example tenets and prompts are editable. No history is prefilled.
+A fresh install is empty. **Today** walks you through writing your first tenet, measure, commitment and stack. Open **Library** to manage tenets, measures, commitments and automations. Each measure or commitment can link to several tenets. Nothing is prefilled.
 
 - **Today** records a 1–5 rating for how you handled each measure, including stress. Tap the selected rating again to clear it. Tap the date to review an earlier day.
 - **Commitments** can repeat on selected weekdays. Log the actual amount, including zero for a miss. Unlogged days remain unknown. Once you record progress, archive the old commitment and create another to revise the target.
 - **Stacks** lets you insert habits between steps and use Earlier or Later to reorder on mobile. Desktop also supports dragging. Durations are estimates and the trigger is a description.
-- **Analysis** filters by tenet and compares equal periods. Skips and blank days have no score. Each rating counts once. Trends require three ratings per period. Shared patterns compare explicitly logged outcomes with same-day ratings and require three observations per group. Current links apply to historical filters.
-- **Settings** changes accent and motion and handles backup and restore. Backup JSON is unencrypted. Keep it private. Restore replaces current data.
+- **Analysis** opens with summary tiles and a rhythm calendar of daily averages, then filters by tenet and compares equal periods. Skips and blank days have no score. Each rating counts once. Trends require three ratings per period. Shared patterns compare explicitly logged outcomes with same-day ratings and require three observations per group. Current links apply to historical filters.
+- **Today** also shows each habit stack so you can tick off steps without leaving the check-in.
+- **Settings** picks a colour palette (ten blue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
 
 Android and each browser profile keep separate local data. Export before uninstalling or changing devices. The Android build uses a local test signing key which is excluded from source control. A build signed with a different key will need a fresh install. No account, internet permission or cloud sync.
 
 ## Development
 
-Use Node 22.12+ and npm. Run `npm ci`, `npm test` and `npm run build`. Run `npm run dev` on port 5173 and then `node check.mjs` to test the built file in Chromium (set CHROMIUM to its executable path).
+Use Node 22.12+ and npm. Run `npm ci`, `npm test` and `npm run build`. Tests and browser checks load the sample library in `fixture.js`. Run `npm run dev` on port 5173 and then `node check.mjs` to test the built file in Chromium (set CHROMIUM to its executable path).
 
 For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Set ANDROID_JAR to the platform android.jar and BUILD_TOOLS to the absolute build tools directory. Run `android/build.sh`. The script builds a single offline HTML asset and packages it with a native WebView shell in dist/ALIGN.apk. Android 8+ with a current Android System WebView is required. The script produces a test build only. Keep the generated android/test.p12 private and reuse it for upgrades.
 
 
 ## Automations and phone signals (0.2)
 
-In **Automations**, choose **New link**, pick a trigger and choose one stack step or commitment. Asking first is the default. For example, pick Work Wi-Fi detected and Morning routine / Work. For exercise, link checking off Yoga to a scheduled Exercise commitment. Approval records the full target, so use Log actual instead if the activity only covered part of it.
+In **Library › Automations**, choose **New link**, pick a trigger and choose one stack step or commitment. Asking first is the default. For example, pick Work Wi-Fi detected and Morning routine / Work. For exercise, link checking off Yoga to a scheduled Exercise commitment. Approval records the full target, so use Log actual instead if the activity only covered part of it.
 
 - Rules evaluate today's evidence when the app runs, including on resume. A link created later in the day can match earlier observations. Open the app that day to review or run the rules. There are no overnight backfills of completions.
 - A manual stack check can trigger a rule. Linked completions cannot cascade. Partial and existing logs are protected. Skipping or undoing suppresses the same link for the day. Pause or unlink without deleting prior records. Restored links start paused.

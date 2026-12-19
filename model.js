@@ -36,43 +36,17 @@ export function stats(db, point, end, days) {
         : null,
   };
 }
+// A fresh install starts empty: you write your own tenets, measures, commitments and stacks.
 export function initial() {
-  const tenets = [
-    ["Optimism", "I see possibilities rather than limitations."],
-    ["Ambition", "I pursue my potential."],
-    ["Health", "I protect my physical and mental well-being."],
-    ["Curiosity", "I remain eager to learn and understand."],
-  ].map(([name, detail]) => ({ name, detail, id: uid() }));
-  const points = [
-    ["Stress", "How well did I handle pressure?", 2],
-    ["Mood", "Did I respond to my feelings with care?", 0, 2],
-    ["Drive", "Did I pursue what matters to me?", 1],
-    ["Discipline", "Did I follow through on my intentions?", 1],
-    ["Health", "Did I care for my body and mind?", 2],
-    ["Learning", "Did I make room for new ideas?", 3],
-  ].map(([name, detail, ...tags]) => ({
-    id: uid(),
-    name,
-    detail,
-    tags: tags.map((i) => tenets[i].id),
-  }));
   return {
     version: 1,
-    tenets,
-    points,
+    tenets: [],
+    points: [],
     commitments: [],
     days: {},
-    stacks: [
-      {
-        name: "Morning routine",
-        id: uid(),
-        detail: "After waking up",
-        steps: ["Wake up", "Wash up", "Yoga", "Prep", "Work"].map(
-          (name, i) => ({ name, id: uid(), minutes: [5, 5, 10, 30, 0][i] }),
-        ),
-      },
-    ],
-    accent: "#5ef6ff",
+    stacks: [],
+    accent: "#8fd3ff",
+    palette: "Random",
     motion: true,
   };
 }
@@ -100,6 +74,7 @@ export function validate(db) {
     db?.version === 1 &&
     /^#[\da-f]{6}$/i.test(db.accent) &&
     typeof db.motion === "boolean" &&
+    (db.palette == null || typeof db.palette === "string") &&
     list(db.tenets, item) &&
     list(db.points, tagged) &&
     list(

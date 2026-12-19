@@ -9,8 +9,9 @@ import {
   reorder,
   compare,
 } from "./model.js";
+import { sample } from "./fixture.js";
 test("skips and blanks do not count and stress is never inverted", () => {
-  const db = initial(),
+  const db = sample(),
     point = db.points[0],
     end = "2026-01-03";
   for (const [i, value] of [5, 0, 4, 3, null, null, null, 1, 2, 3].entries())
@@ -32,7 +33,7 @@ test("start and archive boundaries use local weekdays", () => {
   assert.ok(!scheduled(c, "2026-01-08"));
 });
 test("commitment comparisons require three paired entries per group", () => {
-  const db = initial(),
+  const db = sample(),
     dates = Array.from({ length: 7 }, (_, i) => shift("2026-01-01", i));
   const run = () =>
     compare(db, { id: "exercise", target: 30 }, { id: "focus" }, dates);
@@ -54,7 +55,7 @@ test("habit order remains stable after moving a step", () => {
 import { decide, manual, runRules, undo, evaluate } from "./rules.js";
 test("approval is explicit, undo is idempotent and manual progress wins", () => {
   const day = "2026-12-19",
-    db = initial(),
+    db = sample(),
     phone = { running: true };
   const c = {
     id: "goal",
@@ -95,7 +96,7 @@ test("approval is explicit, undo is idempotent and manual progress wins", () => 
   assert.equal(decide(partial, day, rule.id, phone), partial);
 });
 test("automatic stack links never cascade or override skips", () => {
-  const db = initial(),
+  const db = sample(),
     day = "2026-12-19";
   const [a, b, c] = db.stacks[0].steps;
   db.rules = [a, b].map((s, i) => ({
@@ -113,4 +114,11 @@ test("automatic stack links never cascade or override skips", () => {
   assert.equal(next.days[day].done[b.id], true);
   assert.equal(next.days[day].done[c.id], undefined);
   assert.equal(runRules(next, day, null), next);
+});
+test("a fresh install has no preloaded library", () => {
+  const db = initial();
+  for (const k of ["tenets", "points", "commitments", "stacks"])
+    assert.deepEqual(db[k], []);
+  assert.ok(validate(db));
+  assert.equal(validate({ ...db, palette: 3 }), false);
 });
