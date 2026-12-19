@@ -14,7 +14,8 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./style.css";
 import Field from "./Field";
-import { Bloom, Wave, Ring, colorOf, UNLINKED } from "./Bloom";
+import { Wave, Ring, colorOf, UNLINKED } from "./Bloom";
+import Terrain from "./Terrain";
 import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
   initial,
@@ -962,6 +963,7 @@ function Analysis({ db, day, go }) {
       delta:
         now.length >= 3 && before.length >= 3 ? avg(now) - avg(before) : null,
       values: cols.map((c) => avg(ratingsOf(pts, c))),
+      daily: dates.map((d) => avg(ratingsOf(pts, [d]))),
     };
   };
   const groups = db.tenets.filter(active).map((t) =>
@@ -1047,6 +1049,20 @@ function Analysis({ db, day, go }) {
               </p>
             </div>
           </div>
+          {measures.some((m) => m.n) && (
+            <Terrain
+              items={measures.map((m) => ({ ...m, color: g.color }))}
+              motion={db.motion}
+              label={measures
+                .map(
+                  (m) =>
+                    m.name +
+                    " " +
+                    (m.mean == null ? "no ratings" : m.mean.toFixed(1)),
+                )
+                .join(", ")}
+            />
+          )}
           {measures.map((m, i) => (
             <article className="trend" key={m.id}>
               <div>
@@ -1127,12 +1143,24 @@ function Analysis({ db, day, go }) {
       </p>
       {groups.length > 0 ? (
         <div className="grid">
-          <section className="bloom-panel">
+          <section className="land-panel">
             <div className="row">
-              <h2>Balance</h2>
-              <small>Dashed: previous {period} days</small>
+              <h2>Landscape</h2>
+              <small>Peaks: daily ratings · {period} days</small>
             </div>
-            <Bloom items={groups} open={choose} />
+            <Terrain
+              items={groups}
+              open={choose}
+              motion={db.motion}
+              label={groups
+                .map(
+                  (t) =>
+                    t.name +
+                    " " +
+                    (t.mean == null ? "no ratings" : t.mean.toFixed(1)),
+                )
+                .join(", ")}
+            />
           </section>
           <section>
             <div className="row">

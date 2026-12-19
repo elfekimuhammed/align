@@ -18,101 +18,6 @@ export const colorOf = (db, id) => {
   return i < 0 ? UNLINKED : SERIES[i % SERIES.length];
 };
 
-const C = 160,
-  MAX = 104;
-function petal(r, w) {
-  return `M0 0C${-w} ${-r * 0.32} ${-w * 0.78} ${-r * 0.86} 0 ${-r}C${w * 0.78} ${-r * 0.86} ${w} ${-r * 0.32} 0 0Z`;
-}
-
-// One petal per tenet: length is this period's average (1–5), the dashed
-// outline is the previous period. Balanced tenets make a round flower.
-export function Bloom({ items, open }) {
-  const n = Math.max(items.length, 1),
-    w = Math.min(34, (Math.PI * MAX) / n) * 0.62;
-  return (
-    <svg
-      className="bloom"
-      viewBox="0 0 320 320"
-      role="img"
-      aria-label={items
-        .map(
-          (t) =>
-            t.name + " " + (t.mean == null ? "no ratings" : t.mean.toFixed(1)),
-        )
-        .join(", ")}
-    >
-      <defs>
-        {items.map((t, i) => (
-          <radialGradient
-            key={i}
-            id={"petal" + i}
-            gradientUnits="userSpaceOnUse"
-            cx="0"
-            cy="0"
-            r={MAX}
-          >
-            <stop offset="0" stopColor={t.color} stopOpacity="0.08" />
-            <stop offset="0.7" stopColor={t.color} stopOpacity="0.7" />
-            <stop offset="1" stopColor={t.color} stopOpacity="0.95" />
-          </radialGradient>
-        ))}
-      </defs>
-      {[1, 2, 3, 4, 5].map((v) => (
-        <circle key={v} cx={C} cy={C} r={(MAX * v) / 5} className="ring" />
-      ))}
-      {items.map((t, i) => {
-        const a = (360 * i) / n,
-          r = t.mean == null ? 10 : (MAX * t.mean) / 5,
-          pr = t.prior == null ? null : (MAX * t.prior) / 5,
-          rad = ((a - 90) * Math.PI) / 180,
-          lx = C + Math.cos(rad) * (MAX + 22),
-          ly = C + Math.sin(rad) * (MAX + 22),
-          anchor =
-            Math.abs(Math.cos(rad)) < 0.3
-              ? "middle"
-              : Math.cos(rad) > 0
-                ? "start"
-                : "end";
-        return (
-          <g key={t.id || "unlinked"}>
-            <g transform={`translate(${C} ${C}) rotate(${a})`}>
-              {pr != null && (
-                <path d={petal(pr, w)} className="ghost" stroke={t.color} />
-              )}
-              <path
-                d={petal(r, w)}
-                fill={t.mean == null ? "none" : `url(#petal${i})`}
-                stroke={t.color}
-                className={t.mean == null ? "petal empty" : "petal"}
-                style={{ animationDelay: i * 0.08 + "s" }}
-                onClick={() => open(t.id)}
-              >
-                <title>
-                  {t.name}:{" "}
-                  {t.mean == null ? "no ratings" : t.mean.toFixed(2) + " / 5"}
-                </title>
-              </path>
-            </g>
-            <text x={lx} y={ly - 2} textAnchor={anchor} className="petal-name">
-              {t.name.length > 12 ? t.name.slice(0, 11) + "…" : t.name}
-            </text>
-            <text
-              x={lx}
-              y={ly + 12}
-              textAnchor={anchor}
-              className="petal-score"
-              fill={t.color}
-            >
-              {t.mean == null ? "—" : t.mean.toFixed(1)}
-            </text>
-          </g>
-        );
-      })}
-      <circle cx={C} cy={C} r="3" className="core" />
-    </svg>
-  );
-}
-
 // A soft wave of the trend. Gaps are bridged; the area fades to nothing.
 export function Wave({ values, color, id }) {
   const pts = values
@@ -156,16 +61,18 @@ export function Wave({ values, color, id }) {
         stroke={color}
         strokeWidth="2"
         vectorEffect="non-scaling-stroke"
+        style={{ filter: `drop-shadow(0 0 3px ${color})` }}
       />
     </svg>
   );
 }
 
-// Score ring for one tenet.
+// Score ring for one tenet: a lit glass orb inside a glowing arc.
 export function Ring({ value, color, size = 132 }) {
   const r = 52,
     len = 2 * Math.PI * r,
-    part = value == null ? 0 : (value / 5) * len;
+    part = value == null ? 0 : (value / 5) * len,
+    k = color.replace(/[^a-z0-9]/gi, "");
   return (
     <svg
       className="ring-gauge"
@@ -174,12 +81,26 @@ export function Ring({ value, color, size = 132 }) {
       role="img"
       aria-label={value == null ? "No ratings" : value.toFixed(1) + " out of 5"}
     >
+      <defs>
+        <radialGradient id={"orb" + k} cx="0.36" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.22" />
+          <stop offset="0.35" stopColor={color} stopOpacity="0.22" />
+          <stop offset="1" stopColor="#05080d" stopOpacity="0.9" />
+        </radialGradient>
+        <linearGradient id={"arc" + k} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.45" stopColor={color} />
+          <stop offset="1" stopColor={color} stopOpacity="0.7" />
+        </linearGradient>
+      </defs>
+      <circle cx="66" cy="66" r="44" fill={`url(#orb${k})`} />
       <circle cx="66" cy="66" r={r} className="track-ring" />
       <circle
         cx="66"
         cy="66"
         r={r}
-        stroke={color}
+        stroke={`url(#arc${k})`}
+        style={{ filter: `drop-shadow(0 0 6px ${color})` }}
         className="value-ring"
         strokeDasharray={`${part} ${len}`}
         transform="rotate(-90 66 66)"

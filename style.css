@@ -1055,67 +1055,28 @@ form .row label {
   margin: 0 0 16px;
 }
 
-/* analysis: bloom, waves and ring */
+/* analysis: landscape, waves and ring */
 .headline {
   font-size: 16px;
   color: var(--ink);
   margin: 0 0 16px;
   max-width: 60ch;
 }
-.bloom {
+.terrain {
   display: block;
   width: 100%;
-  max-width: 420px;
-  margin: 8px auto 0;
-  overflow: visible;
-}
-.bloom .ring {
-  fill: none;
-  stroke: var(--line);
-  stroke-dasharray: 2 4;
-}
-.bloom .petal {
-  stroke-width: 1.5;
+  margin: 6px 0 4px;
   cursor: pointer;
-  transform-origin: 0 0;
-  animation:
-    bloom 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    sway 7s ease-in-out 1s infinite alternate;
+  -webkit-mask-image: radial-gradient(
+    130% 100% at 45% 60%,
+    #000 62%,
+    transparent
+  );
+  mask-image: radial-gradient(120% 95% at 45% 70%, #000 55%, transparent 98%);
 }
-.bloom .petal.empty {
-  stroke-dasharray: 3 3;
-  animation: none;
-}
-.bloom .ghost {
-  fill: none;
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-  opacity: 0.7;
-}
-.bloom .core {
-  fill: var(--ink);
-}
-.petal-name {
-  fill: var(--ink);
-  font:
-    600 12px "Space Grotesk Variable",
-    sans-serif;
-}
-.petal-score {
-  font:
-    500 11px "IBM Plex Mono",
-    monospace;
-}
-@keyframes bloom {
-  from {
-    transform: scale(0.15);
-    opacity: 0;
-  }
-}
-@keyframes sway {
-  to {
-    transform: scale(1.035);
-  }
+.focus .terrain {
+  cursor: default;
+  margin-bottom: 14px;
 }
 .trend {
   display: grid;
