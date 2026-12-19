@@ -12,5 +12,7 @@ export const SERIES = [
 export const UNLINKED = "#93a1b6";
 export const colorOf = (db, id) => {
   const i = db.tenets.findIndex((t) => t.id === id);
-  return i < 0 ? UNLINKED : SERIES[i % SERIES.length];
+  if (i < 0) return UNLINKED;
+  const h = db.tenets[i].hue;
+  return SERIES[(Number.isInteger(h) ? h : i) % SERIES.length];
 };

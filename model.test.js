@@ -12,7 +12,18 @@ import {
   weekStart,
   weekCount,
   weighted,
+  logDone,
+  stackMark,
+  stepMark,
+  nextHue,
+  migrate,
+  scheduled as sched,
+  live,
+  isDone,
+  fmtMin,
 } from "./model.js";
+import { colorOf } from "./colors.js";
+import { breakdown, segments, keeping } from "./breakdown.js";
 import { sample } from "./fixture.js";
 import { widgetState, applyWidget } from "./widget.js";
 const commitment = (extra) => ({
@@ -186,9 +197,231 @@ test("widget taps apply to the right day", () => {
     done: false,
   });
   assert.equal(next.days["2026-12-19"].actual[c.id], undefined);
+  assert.deepEqual(
+    next.log.map((e) => [e.kind, e.done, e.via]),
+    [
+      ["commitment", true, "widget"],
+      ["stack", true, "widget"],
+      ["commitment", false, "widget"],
+    ],
+  );
   assert.equal(
     applyWidget(next, { k: "c", id: "nope", day: "2026-12-19", done: true }),
     next,
   );
   assert.ok(validate(next));
+});
+
+test("done taps are logged, capped and validated", () => {
+  let db = { ...initial(), commitments: [commitment()] };
+  const at = new Date("2026-12-19T08:15:00Z");
+  db = logDone(
+    db,
+    {
+      kind: "commitment",
+      id: "c1",
+      name: "Exercise",
+      day: "2026-12-19",
+      done: true,
+    },
+    at,
+  );
+  assert.deepEqual(db.log, [
+    {
+      at: at.toISOString(),
+      day: "2026-12-19",
+      kind: "commitment",
+      id: "c1",
+      name: "Exercise",
+      done: true,
+      via: "app",
+    },
+  ]);
+  assert.ok(validate(db));
+  assert.equal(
+    validate({ ...db, log: [{ ...db.log[0], kind: "nap" }] }),
+    false,
+  );
+  for (let i = 0; i < 2100; i++)
+    db = logDone(
+      db,
+      {
+        kind: "stack",
+        id: "s",
+        name: "S",
+        day: "2026-12-19",
+        done: i % 2 === 0,
+      },
+      at,
+    );
+  assert.equal(db.log.length, 2000);
+});
+
+test("the tenet breakdown adds up to the average", () => {
+  const db = {
+    ...initial(),
+    tenets: [
+      { id: "a", name: "A" },
+      { id: "b", name: "B" },
+    ],
+    points: [
+      { id: "p", name: "P", tags: ["a"] },
+      { id: "q", name: "Q", tags: ["a", "b"] },
+      { id: "r", name: "R", tags: [] },
+    ],
+    days: {
+      "2026-12-18": { ratings: { p: 5, q: 2, r: 3 } },
+      "2026-12-19": { ratings: { p: 4, q: 0 } },
+    },
+  };
+  const parts = breakdown(
+    db,
+    ["2026-12-18", "2026-12-19"],
+    db.tenets.map((t) => ({ ...t, color: "#fff" })),
+    "#999",
+  );
+  const sum = parts.reduce((s, x) => s + x.part, 0);
+  assert.ok(Math.abs(sum - (5 + 2 + 3 + 4) / 4) < 1e-9);
+  assert.deepEqual(
+    parts.map((x) => x.id),
+    ["a", "b", "other"],
+  );
+  assert.ok(Math.abs(parts[0].share - 2.5 / 4) < 1e-9);
+  assert.equal(segments(parts, 10).length, 10);
+});
+
+test("a stack and its habits share one done state", () => {
+  const st = { id: "s", name: "Morning", steps: [{ id: "a" }, { id: "b" }] };
+  assert.deepEqual(stackMark({}, st, true), { s: true, a: true, b: true });
+  assert.deepEqual(
+    stackMark({ done: { s: true, a: true, b: true } }, st, false),
+    {
+      s: false,
+      a: false,
+      b: false,
+    },
+  );
+  let done = stepMark({}, st, "a");
+  assert.equal(done.s, false);
+  done = stepMark({ done }, st, "b");
+  assert.equal(done.s, true);
+  assert.equal(stepMark({ done }, st, "a").s, false);
+});
+
+test("tenet colours follow the tenet, not its position", () => {
+  const old = {
+    ...initial(),
+    tenets: [
+      { id: "x", name: "X" },
+      { id: "y", name: "Y" },
+    ],
+  };
+  const db = migrate(old);
+  assert.deepEqual(
+    db.tenets.map((t) => t.hue),
+    [0, 1],
+  );
+  assert.ok(validate(db));
+  const before = colorOf(db, "y");
+  const swapped = { ...db, tenets: [db.tenets[1], db.tenets[0]] };
+  assert.equal(colorOf(swapped, "y"), before);
+  assert.equal(nextHue(db.tenets), 2);
+  assert.equal(nextHue([{ hue: 0 }, { hue: 2 }]), 1);
+  assert.equal(migrate(db), db);
+});
+
+test("kept rates skip open days and judge weekly quotas by whole weeks", () => {
+  const day = "2026-12-19"; // a Saturday
+  const db = {
+    ...initial(),
+    commitments: [
+      commitment({ id: "d", start: "2026-12-07" }),
+      commitment({ id: "w", name: "Gym", start: "2026-12-07", perWeek: 2 }),
+    ],
+    stacks: [{ id: "s", name: "Morning", steps: [] }],
+    days: {},
+  };
+  const on = (d, patch) => (db.days[d] = { ...db.days[d], ...patch });
+  // week of Dec 7: daily done 5 of 7, gym twice (met)
+  for (const d of ["07", "08", "09", "10", "11"])
+    on("2026-12-" + d, { actual: { d: 1 } });
+  on("2026-12-08", { actual: { d: 1, w: 1 } });
+  on("2026-12-10", { actual: { d: 1, w: 1 }, done: { s: true } });
+  // this week: daily done Mon-Fri, today still open; gym once so far
+  for (const d of ["14", "15", "16", "17", "18"])
+    on("2026-12-" + d, { actual: { d: 1 } });
+  on("2026-12-15", { actual: { d: 1, w: 1 } });
+  const weeks = [
+    [
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+    ],
+    [
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+      "2026-12-18",
+      "2026-12-19",
+    ],
+  ];
+  const rows = keeping(db, weeks, day, {
+    scheduled: sched,
+    live,
+    isDone,
+    weekStart,
+    shift,
+    colorOf,
+  });
+  const daily = rows.find((r) => r.id === "d"),
+    gym = rows.find((r) => r.id === "w"),
+    stack = rows.find((r) => r.id === "s");
+  assert.equal(daily.text, "10 of 12 days");
+  assert.equal(gym.text, "met 1 of 1 week");
+  assert.equal(gym.rate, 1);
+  assert.equal(gym.cells[1].now, true);
+  assert.equal(stack.text, "1 of 9 days");
+});
+
+test("planned time is stored, validated and shown plainly", () => {
+  assert.equal(fmtMin(30), "30 min");
+  assert.equal(fmtMin(60), "1 h");
+  assert.equal(fmtMin(90), "1 h 30 min");
+  assert.equal(fmtMin(0), "");
+  const db = {
+    ...initial(),
+    dayEnds: "22:00",
+    commitments: [commitment({ minutes: 30 })],
+  };
+  assert.ok(validate(db));
+  assert.equal(validate({ ...db, dayEnds: "25:00" }), false);
+  assert.equal(
+    validate({ ...db, commitments: [commitment({ minutes: 2.5 })] }),
+    false,
+  );
+  const state = widgetState(
+    {
+      ...db,
+      stacks: [
+        {
+          id: "s",
+          name: "Morning",
+          steps: [
+            { id: "a", name: "Wash", minutes: 10 },
+            { id: "b", name: "Walk", minutes: 20 },
+          ],
+        },
+      ],
+    },
+    "2026-12-19",
+  );
+  assert.deepEqual(
+    state.items.map((x) => x.mins),
+    [30, 30],
+  );
 });

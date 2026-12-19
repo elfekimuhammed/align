@@ -80,7 +80,17 @@ export function validate(db) {
       (typeof db.name === "string" && db.name.length <= 60)) &&
     (db.persona == null ||
       (typeof db.persona === "string" && db.persona.length <= 120)) &&
-    list(db.tenets, item) &&
+    list(
+      db.tenets,
+      (t) =>
+        item(t) &&
+        (t.hue == null ||
+          (Number.isInteger(t.hue) && t.hue >= 0 && t.hue < 1000)),
+    ) &&
+    (db.setupHidden == null || typeof db.setupHidden === "boolean") &&
+    (db.dayEnds == null ||
+      (typeof db.dayEnds === "string" &&
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(db.dayEnds))) &&
     list(db.points, tagged) &&
     list(
       db.commitments,
@@ -91,6 +101,10 @@ export function validate(db) {
         typeof x.unit === "string" &&
         (x.perWeek == null ||
           (Number.isInteger(x.perWeek) && x.perWeek >= 1 && x.perWeek <= 7)) &&
+        (x.minutes == null ||
+          (Number.isInteger(x.minutes) &&
+            x.minutes >= 0 &&
+            x.minutes <= 1440)) &&
         list(x.week, (n) => Number.isInteger(n) && n >= 0 && n < 7) &&
         typeof x.start === "string",
     ) &&
@@ -113,6 +127,7 @@ export function validate(db) {
         r.min > 0,
     ) &&
     (db.rules == null || Array.isArray(db.rules)) &&
+    (db.log == null || list(db.log, logEntry)) &&
     record(db.days) &&
     Object.entries(db.days).every(
       ([d, v]) =>
@@ -146,6 +161,69 @@ export function validate(db) {
         Object.values(v.done ?? {}).every((x) => typeof x === "boolean"),
     )
   );
+}
+// Every Done / Undo on a commitment or stack, newest last, capped.
+export const LOG_MAX = 2000;
+export function logDone(db, e, at = new Date()) {
+  const entry = {
+    at: at.toISOString(),
+    day: e.day,
+    kind: e.kind,
+    id: e.id,
+    name: e.name,
+    done: e.done,
+    via: e.via || "app",
+  };
+  return { ...db, log: [...(db.log || []), entry].slice(-LOG_MAX) };
+}
+const logEntry = (x) =>
+  x &&
+  typeof x === "object" &&
+  typeof x.at === "string" &&
+  !Number.isNaN(Date.parse(x.at)) &&
+  /^\d{4}-\d\d-\d\d$/.test(x.day) &&
+  ["commitment", "stack"].includes(x.kind) &&
+  typeof x.id === "string" &&
+  typeof x.name === "string" &&
+  typeof x.done === "boolean" &&
+  ["app", "widget"].includes(x.via);
+// Planned time, written the way you'd say it: "30 min", "1 h", "1 h 30 min".
+export function fmtMin(m) {
+  if (!m) return "";
+  const h = Math.floor(m / 60),
+    r = m % 60;
+  return [h ? h + " h" : "", r ? r + " min" : ""].filter(Boolean).join(" ");
+}
+export const stackMinutes = (s) =>
+  s.steps.reduce((sum, x) => sum + (x.minutes || 0), 0);
+// A stack and its habits share one "done" state: finishing the stack ticks
+// every habit, and ticking the last habit finishes the stack.
+export function stackMark(row, stack, done) {
+  const next = { ...row.done, [stack.id]: done };
+  for (const x of stack.steps) next[x.id] = done;
+  return next;
+}
+export function stepMark(row, stack, stepId) {
+  const next = { ...row.done, [stepId]: !row.done?.[stepId] };
+  if (stack.steps.length) next[stack.id] = stack.steps.every((x) => next[x.id]);
+  return next;
+}
+// Each tenet keeps the colour slot it was given, whatever its position.
+export function nextHue(tenets) {
+  const used = new Set(tenets.map((t) => t.hue));
+  let h = 0;
+  while (used.has(h)) h++;
+  return h;
+}
+export function migrate(db) {
+  if (!db || db.tenets.every((t) => Number.isInteger(t.hue))) return db;
+  const tenets = [];
+  db.tenets.forEach((t, i) => {
+    if (Number.isInteger(t.hue)) return tenets.push(t);
+    const taken = [...db.tenets, ...tenets].some((y) => y !== t && y.hue === i);
+    tenets.push({ ...t, hue: taken ? nextHue([...db.tenets, ...tenets]) : i });
+  });
+  return { ...db, tenets };
 }
 export const scheduled = (c, d) =>
   d >= c.start &&

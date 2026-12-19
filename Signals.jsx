@@ -1,8 +1,32 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+
+// Numbers count up from zero when they appear. Motion off or the system's
+// reduced-motion setting shows the final value at once.
+export function Count({ value, digits = 2, on = true, ms = 900 }) {
+  const calm =
+    !on ||
+    value == null ||
+    (typeof matchMedia === "function" &&
+      matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [v, set] = useState(calm ? value : 0);
+  useEffect(() => {
+    if (calm) return set(value);
+    let raf, t0;
+    const step = (t) => {
+      t0 ??= t;
+      const k = Math.min(1, (t - t0) / ms);
+      set(value * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, calm, ms]);
+  return value == null ? "—" : (v ?? value).toFixed(digits);
+}
 
 // Segmented meter on a 0–5 scale. Lit segments boot up one after another;
 // `prev` drops a tick where the previous period ended up.
-export function Meter({ value, prev, n = 20, color, label }) {
+export function Meter({ value, prev, n = 20, color, colors, label }) {
   const lit = value == null ? 0 : Math.round((value / 5) * n),
     mark =
       prev == null
@@ -10,7 +34,7 @@ export function Meter({ value, prev, n = 20, color, label }) {
         : Math.min(n - 1, Math.max(0, Math.round((prev / 5) * n) - 1));
   return (
     <div
-      className={color ? "meter" : "meter grad"}
+      className={color || colors ? "meter" : "meter grad"}
       style={{ "--n": n, ...(color ? { "--tc": color } : {}) }}
       role="img"
       aria-label={label}
@@ -18,7 +42,7 @@ export function Meter({ value, prev, n = 20, color, label }) {
       {Array.from({ length: n }, (_, i) => (
         <i
           key={i}
-          style={{ "--i": i }}
+          style={colors?.[i] ? { "--i": i, "--tc": colors[i] } : { "--i": i }}
           data-on={i < lit || undefined}
           data-mark={i === mark || undefined}
         />

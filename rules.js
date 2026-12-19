@@ -13,7 +13,7 @@ export function activities(db) {
       .map((c) => ({
         ...c,
         field: "actual",
-        label: c.name + " · " + c.target + " " + c.unit,
+        label: c.name,
       })),
     ...db.stacks.flatMap((s) =>
       s.steps.map((h) => ({
@@ -73,6 +73,15 @@ export function evaluate(db, day, rule, phone) {
 function write(db, d, row) {
   return { ...db, days: { ...db.days, [d]: row } };
 }
+// When a link ticks or unticks a habit, keep its stack's own Done in step.
+function syncStack(db, row, id) {
+  const s = db.stacks.find((x) => x.steps.some((h) => h.id === id));
+  if (!s) return row;
+  return {
+    ...row,
+    done: { ...row.done, [s.id]: s.steps.every((h) => row.done?.[h.id]) },
+  };
+}
 export function decide(db, d, id, phone, skip = false) {
   const rule = db.rules?.find((r) => r.id === id);
   if (!rule) return db;
@@ -93,7 +102,7 @@ export function decide(db, d, id, phone, skip = false) {
       [target.id]: field === "done" ? true : target.target,
     };
   row.actions = { ...row.actions, [id]: receipt };
-  return write(db, d, row);
+  return write(db, d, field === "done" ? syncStack(db, row, target.id) : row);
 }
 export function runRules(db, d, phone) {
   if (!db) return db;
@@ -108,11 +117,12 @@ export function undo(db, d, id) {
   if (a?.state !== "Completed") return db;
   const next = { ...row[a.field] };
   delete next[a.target];
-  return write(db, d, {
+  const out = {
     ...row,
     [a.field]: next,
     actions: { ...row.actions, [id]: { ...a, state: "Undone" } },
-  });
+  };
+  return write(db, d, a.field === "done" ? syncStack(db, out, a.target) : out);
 }
 export function manual(db, d, patch) {
   const row = db.days[d] || {},

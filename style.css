@@ -473,7 +473,22 @@ dialog {
 section {
   padding: 0 20px 18px;
   margin-bottom: 20px;
-  animation: enter 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.grid > div > section:nth-child(2),
+main > section:nth-of-type(2) {
+  animation-delay: 0.06s;
+}
+.grid > div > section:nth-child(3),
+main > section:nth-of-type(3) {
+  animation-delay: 0.12s;
+}
+.grid > div > section:nth-child(4),
+main > section:nth-of-type(4) {
+  animation-delay: 0.18s;
+}
+.grid > div > section:nth-child(n + 5) {
+  animation-delay: 0.24s;
 }
 /* a panel's title row becomes a numbered mono strip */
 section > .row:first-child:has(> h2),
@@ -1072,6 +1087,95 @@ form .row label {
   position: relative;
   margin-bottom: 18px;
 }
+/* the top card: number, composition meter, breakdown */
+.readout {
+  padding: 16px 16px 14px;
+  border: 1px solid var(--edge);
+  background:
+    radial-gradient(
+      120% 80% at 0% 0%,
+      color-mix(in srgb, var(--c1) 9%, transparent),
+      transparent 60%
+    ),
+    #0a0f18;
+}
+.readout::before,
+.readout::after,
+.signal::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+.readout::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1px solid var(--c1);
+  border-left: 1px solid var(--c1);
+}
+.readout::after {
+  right: -1px;
+  bottom: -1px;
+  border-right: 1px solid var(--c1);
+  border-bottom: 1px solid var(--c1);
+}
+.parts {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed #1e2738;
+  font: var(--mono);
+  text-transform: uppercase;
+}
+.parts-head {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #56627a;
+  margin-bottom: 6px;
+}
+.part {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+.part i {
+  width: 8px;
+  height: 8px;
+  background: var(--tc);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--tc) 60%, transparent);
+}
+.part span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tc);
+}
+.part small {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--mut);
+}
+.part b {
+  text-align: right;
+  font-weight: 600;
+  color: var(--ink);
+}
+.part.total {
+  grid-template-columns: minmax(0, 1fr) 44px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #1e2738;
+}
+.part.total span {
+  color: var(--mut);
+}
+.part.total b {
+  color: var(--c1);
+}
 .readout-head h2 {
   margin: 0;
   font: var(--mono);
@@ -1191,7 +1295,7 @@ form .row label {
 }
 
 .focus {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   padding: 10px 12px;
   border-left: 2px solid var(--c1);
   background: color-mix(in srgb, var(--c1) 6%, transparent);
@@ -1225,8 +1329,19 @@ form .row label {
 }
 
 .signal {
-  padding: 12px 0;
-  border-bottom: 1px solid #141c2a;
+  position: relative;
+  margin-top: 10px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--edge);
+  background: #0a0f18;
+}
+.signal::before {
+  top: -1px;
+  left: -1px;
+  width: 3px;
+  height: calc(100% + 2px);
+  background: var(--tc);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tc) 50%, transparent);
 }
 .signal-top {
   display: grid;
@@ -1265,7 +1380,7 @@ form .row label {
   height: calc(var(--h) * 100%);
   background: color-mix(in srgb, var(--tc) 45%, transparent);
   transform-origin: bottom;
-  animation: rise 0.5s calc(var(--i) * var(--step, 22ms)) both;
+  animation: grow 0.5s calc(var(--i) * var(--step, 22ms)) both;
 }
 .weeks span[data-now] {
   background: var(--tc);
@@ -1275,7 +1390,7 @@ form .row label {
   height: 2px;
   background: #1e2738;
 }
-@keyframes rise {
+@keyframes grow {
   from {
     transform: scaleY(0);
   }
@@ -1684,4 +1799,430 @@ form .row label {
   .affirm-block {
     animation: none;
   }
+}
+
+/* done log */
+.donelog {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  font: var(--mono);
+  font-size: 11px;
+}
+.donelog li {
+  display: grid;
+  grid-template-columns: auto 14px minmax(0, 1fr);
+  gap: 2px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #141c2a;
+}
+.donelog time {
+  color: var(--mut);
+  letter-spacing: 0.04em;
+}
+.donelog b {
+  color: #6dffb0;
+}
+.donelog li[data-undo] b,
+.donelog li[data-undo] span {
+  color: var(--mut);
+}
+.donelog span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.donelog small {
+  grid-column: 3;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #56627a;
+}
+
+/* ---------- motion ---------- */
+/* page titles decode in with a brief chromatic split */
+.hero h1 {
+  animation: decode 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes decode {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    text-shadow:
+      -6px 0 var(--c1),
+      6px 0 var(--c3);
+  }
+  60% {
+    clip-path: inset(0 0 0 0);
+    text-shadow:
+      -2px 0 var(--c1),
+      2px 0 var(--c3);
+  }
+  100% {
+    text-shadow: none;
+  }
+}
+/* the bottom tab bar's marker glides to the active tab */
+@media (max-width: 840px) {
+  nav::after {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: calc(var(--tab, 0) * 20%);
+    width: 20%;
+    height: 2px;
+    background: var(--grad);
+    background-size: 300% 100%;
+    box-shadow: 0 0 12px var(--c1);
+    transition: left 0.38s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  nav [aria-current] {
+    border-top-color: transparent;
+  }
+  nav [aria-current] .icon {
+    animation: hop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@keyframes hop {
+  40% {
+    transform: translateY(-4px) scale(1.12);
+  }
+}
+/* Done: a light sweeps the row, a ring pops off the chip */
+.commit {
+  position: relative;
+}
+.commit h3 {
+  transition: color 0.4s;
+}
+.commit[data-done] h3 {
+  color: var(--mut);
+}
+.commit.just::before {
+  content: "";
+  position: absolute;
+  inset: 0 -16px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--c1) 22%, transparent),
+    transparent
+  );
+  animation: sweep 0.8s ease-out both;
+}
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+.commit > button {
+  position: relative;
+}
+.commit.just > button::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--c1);
+  pointer-events: none;
+  animation: ring 0.7s ease-out both;
+}
+@keyframes ring {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.35, 1.9);
+  }
+}
+/* a finished stack strikes its habits through, one after another */
+.steps span + span::before {
+  content: " · ";
+  text-decoration: none;
+  display: inline-block;
+  white-space: pre;
+}
+.steps span {
+  text-decoration: line-through;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1.5px;
+  transition: text-decoration-color 0.25s calc(var(--i) * 0.12s);
+}
+.commit[data-done] .steps span {
+  text-decoration-color: var(--c1);
+}
+/* weekly quota dots pop in turn */
+.quota i[data-on] {
+  animation: pop 0.35s calc(var(--k, 0) * 60ms) cubic-bezier(0.2, 0.8, 0.2, 1)
+    both;
+}
+@keyframes pop {
+  from {
+    transform: scaleX(0.2);
+    opacity: 0.3;
+  }
+}
+/* everything rated: the progress bar shines */
+.progress.full .track i {
+  animation: drift 3s linear infinite alternate;
+  box-shadow: 0 0 10px var(--c1);
+}
+.progress.full small {
+  color: var(--c1);
+}
+/* a slow glint across the affirmations card */
+.affirm-cta {
+  overflow: hidden;
+}
+.affirm-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 40%,
+    color-mix(in srgb, #fff 9%, transparent) 50%,
+    transparent 60%
+  );
+  transform: translateX(-100%);
+  animation: glint 7s ease-in-out 1.2s infinite;
+}
+@keyframes glint {
+  0%,
+  70% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+.affirm-cta > i {
+  animation: nudge 2.4s ease-in-out infinite;
+}
+@keyframes nudge {
+  50% {
+    transform: translate(4px, -50%);
+  }
+}
+/* stack page: finished habits light up down the chain */
+.node {
+  transition:
+    border-color 0.3s calc(var(--i) * 0.1s),
+    box-shadow 0.3s calc(var(--i) * 0.1s);
+}
+.node[data-done] {
+  border-color: var(--c1);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c1) 25%, transparent);
+}
+.stack-meta {
+  margin: 10px 0 4px;
+  color: var(--mut);
+}
+.stack-actions {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+/* done log rows slide in */
+.donelog li {
+  animation: enter 0.35s calc(var(--i) * 35ms) both;
+}
+/* analysis extras */
+.early {
+  font-style: normal;
+  margin-right: 10px;
+  padding: 2px 6px;
+  border: 1px solid #6b5a2c;
+  color: #ffd27a;
+}
+.part {
+  animation: enter 0.4s calc(0.3s + var(--i) * 70ms) both;
+}
+.part small {
+  position: relative;
+  min-width: 64px;
+  text-align: right;
+}
+.part small u {
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  max-width: 100%;
+  background: var(--tc);
+  opacity: 0.6;
+  transform-origin: right;
+  animation: grow-x 0.7s calc(0.4s + var(--i) * 70ms) both;
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.kept {
+  position: relative;
+  margin-bottom: 18px;
+}
+.kept-row {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  background: #0a0f18;
+  animation: enter 0.4s calc(var(--n) * 60ms) both;
+}
+.kept-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 48px;
+  gap: 10px;
+  align-items: baseline;
+  font: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.kept-top span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.kept-top small {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: #56627a;
+}
+.kept-top b {
+  text-align: right;
+  color: var(--tc);
+}
+.cells {
+  display: flex;
+  gap: 3px;
+  margin-top: 10px;
+}
+.cells i {
+  flex: 1;
+  height: 12px;
+  background: color-mix(in srgb, var(--tc) calc(12% + var(--v) * 88%), #0e1420);
+  animation: boot 0.35s calc(0.2s + var(--j) * 30ms) both;
+}
+.cells i[data-none] {
+  background: transparent;
+  border-bottom: 1px solid #1e2738;
+}
+.cells i[data-now] {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+.kept-row p {
+  margin: 8px 0 0;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+/* library and settings polish */
+small.muted {
+  color: var(--mut);
+}
+.file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.file {
+  display: block;
+  margin-top: 12px;
+}
+.file span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px dashed var(--c1);
+  color: var(--c1);
+  cursor: pointer;
+  text-transform: none;
+}
+.file:focus-within span {
+  outline: 2px solid var(--c1);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .shelf {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .shelf .chip {
+    flex: none;
+  }
+}
+/* planned time on Today */
+.budget {
+  position: relative;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  background: #0a0f18;
+  font: var(--mono);
+  animation: enter 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.budget span {
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.budget small {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.budget-bar {
+  height: 6px;
+  margin-top: 10px;
+  background: #141c2a;
+  overflow: hidden;
+}
+.budget-bar i {
+  display: block;
+  height: 100%;
+  background: var(--grad);
+  background-size: 300% 100%;
+  box-shadow: 0 0 10px var(--c1);
+  transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: drift 6s linear infinite alternate;
+}
+.budget p {
+  margin: 10px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--c1);
+}
+.budget.late {
+  border-color: #6b2c3a;
+}
+.budget.late p {
+  color: #ffb3c0;
+  animation: blink 1.6s steps(1) 3;
+}
+.steps em {
+  font-style: normal;
+  color: var(--mut);
+}
+.durations input {
+  width: 84px;
+  min-height: 44px;
+  padding: 8px 10px;
 }
