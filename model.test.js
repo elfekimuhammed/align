@@ -665,3 +665,33 @@ test("widgets can rate a measure and tick one habit", () => {
   assert.equal(after.rates.find((r) => r.id === p.id).v, 4);
   if (s.steps.length > 1) assert.equal(after.stack.steps[0].done, true);
 });
+
+test("widget layouts only use views a home-screen widget allows", async () => {
+  const fs = await import("node:fs");
+  // RemoteViews refuses anything else, and the launcher then says it
+  // couldn't add the widget.
+  const allowed = new Set(
+    "FrameLayout LinearLayout RelativeLayout GridLayout Button ImageButton ImageView ProgressBar TextView TextClock ViewFlipper ListView GridView StackView AdapterViewFlipper AnalogClock Chronometer ViewStub".split(
+      " ",
+    ),
+  );
+  const dir = "android/res/layout/",
+    ids = new Set();
+  for (const f of fs.readdirSync(dir)) {
+    const xml = fs.readFileSync(dir + f, "utf8");
+    for (const [, tag] of xml.matchAll(/<([A-Za-z.]+)[\s/>]/g))
+      assert.ok(allowed.has(tag), `${f} uses <${tag}>`);
+    for (const [, id] of xml.matchAll(/@\+id\/(\w+)/g)) ids.add(id);
+  }
+  // Every view the widget code looks up by name exists in a layout.
+  for (const f of ["android/Widgets.java", "android/AlignWidget.java"]) {
+    const java = fs.readFileSync(f, "utf8");
+    for (const [, name, dynamic] of java.matchAll(/id\(c, "(\w+)"( \+)?/g))
+      assert.ok(
+        dynamic
+          ? [...ids].some((x) => new RegExp("^" + name + "\\d+$").test(x))
+          : ids.has(name),
+        `${f} looks up ${name}${dynamic ? "<n>" : ""}`,
+      );
+  }
+});
