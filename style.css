@@ -1575,7 +1575,8 @@ form .row label {
     0 0 0 12px color-mix(in srgb, var(--tone) 8%, transparent);
 }
 
-/* Affirmations: a run of light posters, one per tenet. */
+/* Affirmations: a run of light posters, one per tenet. Light.js draws the
+   light into one canvas; these rules set the words over it. */
 @property --tone {
   syntax: "<color>";
   inherits: true;
@@ -1583,6 +1584,17 @@ form .row label {
 }
 .affirm.poster {
   background: #030614;
+}
+/* Leaving: a quick fade, a touch of zoom. */
+.affirm.poster.closing {
+  pointer-events: none;
+  animation: away 0.34s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes away {
+  to {
+    opacity: 0;
+    scale: 1.02;
+  }
 }
 .affirm-top {
   z-index: 1;
@@ -1592,6 +1604,7 @@ form .row label {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: rgba(233, 238, 247, 0.75);
+  animation: words-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .affirm-top button {
   min-width: 40px;
@@ -1604,529 +1617,53 @@ form .row label {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  /* Its own stacking context, so the layers' order stays beneath the words. */
-  isolation: isolate;
   z-index: 0;
 }
-/* Each poster's light is painted once; it only fades and drifts. */
-.light {
+.lights canvas {
   position: absolute;
-  left: -5%;
-  top: -5%;
-  width: 110%;
-  height: 110%;
-  opacity: 0;
-  scale: 1.14;
-  transition:
-    opacity 1.4s ease,
-    scale 2.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: light-drift 16s ease-in-out infinite alternate paused;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-.light.on {
-  opacity: 1;
-  scale: 1;
-  z-index: 2;
-  animation-play-state: running;
+/* Without WebGL: soft glows in the poster's colours, crossfading. */
+.lights.flat canvas {
+  display: none;
 }
-@keyframes light-drift {
-  to {
-    transform: scale(1.08) rotate(1.5deg) translate(-1.5%, 1.2%);
-  }
+.lights.flat i {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      55% 36% at var(--fx) var(--fy),
+      color-mix(in srgb, var(--l2) 70%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      70% 45% at calc(100% - var(--fx)) calc(100% - var(--fy)),
+      color-mix(in srgb, var(--l1) 40%, transparent),
+      transparent 75%
+    ),
+    linear-gradient(165deg, var(--g0), var(--g1));
+}
+.lights.flat i.on {
+  animation: fade 1.2s ease both;
 }
 .affirm .grain {
   position: absolute;
   inset: -40px;
-  animation: grain 0.9s steps(6) infinite;
   pointer-events: none;
-  opacity: 0.22;
+  opacity: 0.2;
   mix-blend-mode: overlay;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-@keyframes grain {
-  25% {
-    transform: translate(-18px, 9px);
-  }
-  50% {
-    transform: translate(11px, -15px);
-  }
-  75% {
-    transform: translate(-7px, 20px);
-  }
-}
-/* Transitions between posters. The card being left stays beneath at full
-   strength (.was) while the new one (.on) is revealed over it. Each move
-   draws its own angle (--fa), size (--fs), pace (--ft), hue (--fh),
-   direction (--dx, --dy), turn (--rot), zoom (--zs, --zo) and split axis
-   (--sx, --sy, --sa), so the same transition never plays the same way twice.
-   They move with scale, rotate and translate, leaving transform to the
-   light's slow drift. */
-.light.was {
-  opacity: 1;
-  scale: 1;
-  z-index: 1;
-  transition: none;
-}
-.light.on[class*="in-"] {
-  transition: none;
-  animation-name: var(--in), light-drift;
-  animation-duration: calc(var(--d, 1.2s) * var(--ft, 1)), 16s;
-  animation-timing-function:
-    var(--ease, cubic-bezier(0.6, 0, 0.25, 1)), ease-in-out;
-  animation-fill-mode: both, none;
-  animation-iteration-count: 1, infinite;
-  animation-direction: normal, alternate;
-}
-.light.was[class*="out-"] {
-  animation: var(--out, none) calc(var(--od, 1s) * var(--ft, 1))
-    var(--oease, cubic-bezier(0.5, 0, 0.75, 0)) both;
-}
-@property --b {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 0%;
-}
-@property --k {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 0;
-}
-@property --r {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes fx-k {
-  from {
-    --k: 0;
-  }
-  to {
-    --k: 1;
-  }
-}
-@keyframes fx-b {
-  from {
-    --b: 0%;
-  }
-  to {
-    --b: 116%;
-  }
-}
-/* Light that rides the edge of a reveal: the same box as a poster. */
-.fx-glow {
+.affirm .sr {
   position: absolute;
-  left: -5%;
-  top: -5%;
-  width: 110%;
-  height: 110%;
-  z-index: 3;
-  pointer-events: none;
-  filter: blur(4px);
-}
-
-/* Iris: a circle opening from where you tapped, a ring of light on its edge. */
-.light.in-iris {
-  --in: iris;
-  --d: 1.5s;
-}
-@keyframes iris {
-  from {
-    clip-path: circle(0px at var(--ox) var(--oy));
-  }
-  to {
-    clip-path: circle(110vmax at var(--ox) var(--oy));
-  }
-}
-.fx-ring {
-  position: absolute;
-  left: var(--ox);
-  top: var(--oy);
-  z-index: 3;
-  width: calc(var(--r) * 2);
-  height: calc(var(--r) * 2);
-  translate: -50% -50%;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  box-shadow:
-    0 0 26px var(--tone),
-    inset 0 0 26px var(--tone);
-  animation: fx-ring calc(1.5s * var(--ft, 1)) cubic-bezier(0.6, 0, 0.25, 1)
-    both;
-}
-@keyframes fx-ring {
-  from {
-    --r: 0px;
-  }
-  85% {
-    opacity: 0.9;
-  }
-  to {
-    --r: 110vmax;
-    opacity: 0;
-  }
-}
-
-/* Sweep: a soft edge crosses at a random angle with a band of light on it. */
-.light.in-sweep {
-  --in: fx-b;
-  --d: 1.2s;
-  -webkit-mask-image: linear-gradient(
-    var(--fa),
-    #000 calc(var(--b) - 14%),
-    transparent var(--b)
-  );
-  mask-image: linear-gradient(
-    var(--fa),
-    #000 calc(var(--b) - 14%),
-    transparent var(--b)
-  );
-}
-.g-sweep {
-  background: linear-gradient(
-    var(--fa),
-    transparent calc(var(--b) - 16%),
-    color-mix(in srgb, var(--tone) 60%, transparent) calc(var(--b) - 9%),
-    rgba(255, 255, 255, 0.9) calc(var(--b) - 7%),
-    color-mix(in srgb, var(--tone) 60%, transparent) calc(var(--b) - 5%),
-    transparent calc(var(--b) + 1%)
-  );
-  animation:
-    fx-b calc(1.2s * var(--ft, 1)) cubic-bezier(0.6, 0, 0.25, 1) both,
-    fx-fade calc(1.2s * var(--ft, 1)) ease-in both;
-}
-@keyframes fx-fade {
-  70% {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-/* Zoom: the old light rushes past or falls away; the new one comes from the
-   other side. */
-.light.in-zoom {
-  --in: zoom-in;
-  --d: 1.3s;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.light.out-zoom {
-  --out: zoom-out;
-  z-index: 3;
-}
-@keyframes zoom-in {
-  from {
-    scale: var(--zs);
-    opacity: 0;
-    filter: blur(10px);
-  }
-}
-@keyframes zoom-out {
-  to {
-    scale: var(--zo);
-    opacity: 0;
-    filter: blur(14px);
-  }
-}
-
-/* Blinds: slats of a random width and angle fill in. */
-.light.in-blinds {
-  --in: fx-k;
-  --d: 1.1s;
-  -webkit-mask-image: repeating-linear-gradient(
-    var(--fa),
-    #000 0 calc(var(--fs) * var(--k)),
-    transparent 0 var(--fs)
-  );
-  mask-image: repeating-linear-gradient(
-    var(--fa),
-    #000 0 calc(var(--fs) * var(--k)),
-    transparent 0 var(--fs)
-  );
-}
-
-/* Ripple: rings spread from the tap and fill in. */
-.light.in-ripple {
-  --in: fx-k;
-  --d: 1.4s;
-  --ease: cubic-bezier(0.4, 0, 0.2, 1);
-  -webkit-mask-image:
-    repeating-radial-gradient(
-      circle at var(--ox) var(--oy),
-      #000 0 calc(var(--fs) * var(--k) * var(--k)),
-      transparent 0 var(--fs)
-    ),
-    radial-gradient(
-      circle at var(--ox) var(--oy),
-      #000 calc(var(--k) * 130vmax - 12vmax),
-      transparent calc(var(--k) * 130vmax)
-    );
-  mask-image:
-    repeating-radial-gradient(
-      circle at var(--ox) var(--oy),
-      #000 0 calc(var(--fs) * var(--k) * var(--k)),
-      transparent 0 var(--fs)
-    ),
-    radial-gradient(
-      circle at var(--ox) var(--oy),
-      #000 calc(var(--k) * 130vmax - 12vmax),
-      transparent calc(var(--k) * 130vmax)
-    );
-}
-
-/* Radar: an arm of light turns about the tap from a random start. */
-.light.in-radar {
-  --in: fx-k;
-  --d: 1.3s;
-  --ease: cubic-bezier(0.45, 0, 0.3, 1);
-  -webkit-mask-image: conic-gradient(
-    from var(--fa) at var(--ox) var(--oy),
-    #000 calc(var(--k) * 390deg - 30deg),
-    transparent calc(var(--k) * 390deg)
-  );
-  mask-image: conic-gradient(
-    from var(--fa) at var(--ox) var(--oy),
-    #000 calc(var(--k) * 390deg - 30deg),
-    transparent calc(var(--k) * 390deg)
-  );
-}
-.g-radar {
-  background: conic-gradient(
-    from var(--fa) at var(--ox) var(--oy),
-    transparent calc(var(--k) * 390deg - 34deg),
-    rgba(255, 255, 255, 0.75) calc(var(--k) * 390deg - 28deg),
-    color-mix(in srgb, var(--tone) 50%, transparent)
-      calc(var(--k) * 390deg - 24deg),
-    transparent calc(var(--k) * 390deg - 14deg)
-  );
-  animation:
-    fx-k calc(1.3s * var(--ft, 1)) cubic-bezier(0.45, 0, 0.3, 1) both,
-    fx-fade calc(1.3s * var(--ft, 1)) ease-in both;
-}
-
-/* Split: the new poster opens like doors, across or up and down, a line of
-   light on each edge. */
-.light.in-split {
-  --in: fx-k;
-  --d: 1.2s;
-  --ease: cubic-bezier(0.7, 0, 0.2, 1);
-  clip-path: inset(
-    calc(var(--sy) * (50% - var(--k) * 50%))
-      calc(var(--sx) * (50% - var(--k) * 50%))
-  );
-}
-.g-split {
-  background: linear-gradient(
-    var(--sa),
-    transparent calc(50% - var(--k) * 50% - 1.5%),
-    rgba(255, 255, 255, 0.9) calc(50% - var(--k) * 50%),
-    transparent calc(50% - var(--k) * 50% + 1.5%),
-    transparent calc(50% + var(--k) * 50% - 1.5%),
-    rgba(255, 255, 255, 0.9) calc(50% + var(--k) * 50%),
-    transparent calc(50% + var(--k) * 50% + 1.5%)
-  );
-  animation:
-    fx-k calc(1.2s * var(--ft, 1)) cubic-bezier(0.7, 0, 0.2, 1) both,
-    fx-fade calc(1.2s * var(--ft, 1)) ease-in both;
-}
-
-/* Flash: the old light flares out and the new one burns in from white. */
-.light.in-flash {
-  --in: flash-in;
-  --d: 1.3s;
-  --ease: ease-out;
-}
-.light.out-flash {
-  --out: flash-out;
-  --od: 0.5s;
-}
-@keyframes flash-in {
-  from {
-    opacity: 0;
-    filter: brightness(3) saturate(0.4) blur(24px);
-  }
-  25% {
-    opacity: 1;
-  }
-}
-@keyframes flash-out {
-  to {
-    filter: brightness(2.6) blur(18px);
-  }
-}
-.g-flash {
-  filter: none;
-  background: radial-gradient(
-    circle at var(--ox) var(--oy),
-    #fff,
-    color-mix(in srgb, var(--tone) 70%, transparent) 30%,
-    transparent 75%
-  );
-  animation: flash calc(0.9s * var(--ft, 1)) ease-out both;
-}
-@keyframes flash {
-  from {
-    opacity: 0;
-  }
-  20% {
-    opacity: 0.85;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-/* Push: the new poster slides in from a random side and pushes the old one
-   back into the dark. */
-.light.in-push {
-  --in: push-in;
-  --d: 1.1s;
-  --ease: cubic-bezier(0.75, 0, 0.2, 1);
-  box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
-}
-.light.out-push {
-  --out: push-out;
-  --od: 1.1s;
-  --oease: cubic-bezier(0.75, 0, 0.2, 1);
-}
-@keyframes push-in {
-  from {
-    translate: calc(var(--dx) * 100%) calc(var(--dy) * 100%);
-  }
-}
-@keyframes push-out {
-  to {
-    translate: calc(var(--dx) * -35%) calc(var(--dy) * -35%);
-    filter: brightness(0.35) blur(4px);
-  }
-}
-
-/* Twist: the old light turns away as the new one turns in, either way. */
-.light.in-twist {
-  --in: twist-in;
-  --d: 1.4s;
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.light.out-twist {
-  --out: twist-out;
-  --od: 0.9s;
-}
-@keyframes twist-in {
-  from {
-    rotate: var(--rot);
-    scale: 1.5;
-    opacity: 0;
-    filter: blur(16px);
-  }
-}
-@keyframes twist-out {
-  to {
-    rotate: calc(var(--rot) * -1);
-    scale: 0.7;
-    opacity: 0;
-    filter: blur(10px);
-  }
-}
-
-/* Glitch: a short torn, colour-split cut in a random hue. */
-.light.in-glitch {
-  --in: glitch-in;
-  --d: 0.7s;
-  --ease: steps(1);
-}
-.light.out-glitch {
-  --out: glitch-out;
-  --od: 0.7s;
-  --oease: steps(1);
-}
-@keyframes glitch-in {
-  0% {
-    clip-path: inset(10% 0 70% 0);
-    translate: -6%;
-    filter: hue-rotate(var(--fh)) saturate(2);
-  }
-  12% {
-    clip-path: inset(55% 0 20% 0);
-    translate: 5%;
-  }
-  24% {
-    clip-path: inset(0 0 45% 0);
-    translate: -3%;
-    filter: hue-rotate(calc(var(--fh) * -0.7)) saturate(2);
-  }
-  36% {
-    clip-path: inset(30% 0 0 0);
-    translate: 2%;
-  }
-  48% {
-    clip-path: inset(0 0 10% 0);
-    translate: -1%;
-    filter: none;
-  }
-  60% {
-    clip-path: inset(0);
-    translate: 1.5%;
-  }
-  72%,
-  100% {
-    clip-path: inset(0);
-    translate: none;
-    filter: none;
-  }
-}
-@keyframes glitch-out {
-  0% {
-    translate: 4%;
-    filter: hue-rotate(calc(var(--fh) * -1));
-  }
-  20% {
-    translate: -5%;
-    scale: 1 1.04;
-  }
-  40% {
-    translate: 2%;
-    opacity: 0.6;
-  }
-  60%,
-  100% {
-    opacity: 0;
-  }
-}
-/* The words being left blur away and spread out above the new ones. */
-.words.leaving {
-  pointer-events: none;
-}
-.words.leaving:not(.ring) {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 72px;
-  bottom: 0;
-}
-.words.leaving > * {
-  animation: words-out 0.6s cubic-bezier(0.5, 0, 0.75, 0) both;
-}
-.words.side.leaving > h2 {
-  animation-name: words-out-side;
-}
-@keyframes words-out {
-  to {
-    opacity: 0;
-    filter: blur(12px);
-    letter-spacing: 0.3em;
-    transform: translateY(-8px);
-  }
-}
-@keyframes words-out-side {
-  to {
-    opacity: 0;
-    filter: blur(12px);
-    letter-spacing: 0.3em;
-    transform: rotate(180deg) translateY(8px);
-  }
-}
-/* New words wait for the reveal to be under way. */
-.words[class*="after-"] > * {
-  animation-delay: calc(0.55s * var(--ft, 1) + var(--n, 0) * 0.16s);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* Progress: a thin line per card along the foot. */
 .aff-progress {
@@ -2149,14 +1686,20 @@ form .row label {
   display: block;
   height: 100%;
   background: #fff;
+  box-shadow: 0 0 8px var(--tone);
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 1.1s cubic-bezier(0.65, 0, 0.35, 1);
 }
 .aff-progress i[data-on]::after {
   transform: scaleX(1);
 }
-/* The words, set like a poster in one of a few layouts. */
+
+/* The words, set like a poster in one of a few layouts. New words wait
+   (--wd) for the light's move to be under way, then arrive a piece at a
+   time: the name letter by letter, the line word by word, each sharpening
+   out of a blur. Only opacity, blur and movement animate, so it all runs on
+   the graphics chip. */
 .words {
   position: relative;
   flex: 1;
@@ -2166,10 +1709,11 @@ form .row label {
   padding: 18px 28px 118px;
   cursor: pointer;
   text-shadow: 0 2px 28px rgba(0, 0, 0, 0.35);
+  -webkit-tap-highlight-color: transparent;
 }
 .words > * {
-  animation: words-in 1.2s calc(0.25s + var(--n, 0) * 0.18s)
-    cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: words-in 1.1s calc(var(--wd, 0.6s) + var(--n, 0) * 0.12s)
+    cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .words > :nth-child(2) {
   --n: 1;
@@ -2184,29 +1728,83 @@ form .row label {
   from {
     opacity: 0;
     filter: blur(10px);
-    transform: translateY(10px);
+    translate: 0 12px;
   }
 }
-/* The name closes in from wide tracking as it sharpens. */
-.words > h2 {
-  animation-name: words-track;
+/* The name and the line settle as a whole while their pieces arrive. */
+.words > h2,
+.words > p {
+  animation-name: settle;
   animation-duration: 1.6s;
 }
-@keyframes words-track {
+@keyframes settle {
+  from {
+    translate: 0 14px;
+  }
+}
+.words .wd {
+  display: inline-block;
+  white-space: nowrap;
+}
+.words .ch {
+  animation: piece-in 1s
+    calc(var(--wd, 0.6s) + var(--n, 0) * 0.12s + var(--i) * var(--st))
+    cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.words .w {
+  display: inline-block;
+  animation: word-in 1s
+    calc(var(--wd, 0.6s) + var(--n, 0) * 0.12s + 0.15s + var(--i) * var(--st))
+    cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes piece-in {
   from {
     opacity: 0;
+    filter: blur(9px);
+  }
+}
+@keyframes word-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    translate: 0 0.45em;
+  }
+}
+/* The words being left blur away, lifting a little, as the new ones come. */
+.words.leaving {
+  pointer-events: none;
+}
+.words.leaving:not(.ring) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 72px;
+  bottom: 0;
+}
+.words.leaving > * {
+  animation: words-out 0.55s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+.words.leaving .ch,
+.words.leaving .w {
+  animation: none;
+}
+@keyframes words-out {
+  to {
+    opacity: 0;
     filter: blur(12px);
-    letter-spacing: 0.4em;
+    translate: 0 -10px;
+    scale: 1.03;
   }
 }
 .words h2 {
   margin: 0;
   font:
-    300 clamp(34px, 10.5vw, 48px) / 1.04 "Space Grotesk Variable",
+    300
+      min(clamp(34px, 10.5vw, 48px), calc((100vw - 60px) / var(--len) / 0.74)) /
+      1.04 "Space Grotesk Variable",
     sans-serif;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  overflow-wrap: anywhere;
 }
 .words p {
   margin: 18px 0 0;
@@ -2228,7 +1826,10 @@ form .row label {
 }
 .words.low h2 {
   font-weight: 700;
-  font-size: clamp(42px, 13.5vw, 62px);
+  font-size: min(
+    clamp(42px, 13.5vw, 62px),
+    calc((100vw - 60px) / var(--len) / 0.72)
+  );
   line-height: 0.94;
   letter-spacing: -0.02em;
 }
@@ -2238,6 +1839,10 @@ form .row label {
 }
 .words.high h2 {
   letter-spacing: 0.06em;
+  font-size: min(
+    clamp(34px, 10.5vw, 48px),
+    calc((100vw - 60px) / var(--len) / 0.76)
+  );
 }
 /* Side: the line up top beside a rule, the name standing up the side. */
 .words.side p {
@@ -2250,20 +1855,10 @@ form .row label {
 .words.side h2 {
   margin-top: auto;
   writing-mode: vertical-rl;
-  transform: rotate(180deg);
+  rotate: 180deg;
   max-height: 62vh;
-  font-size: clamp(40px, 12vw, 56px);
+  font-size: min(clamp(40px, 12vw, 56px), calc(60vh / var(--len) / 0.74));
   line-height: 1;
-}
-.words.side > h2 {
-  animation-name: words-up;
-}
-@keyframes words-up {
-  from {
-    opacity: 0;
-    filter: blur(10px);
-    transform: rotate(180deg) translateY(-14px);
-  }
 }
 .words.side .kicker {
   margin-top: 14px;
@@ -2284,7 +1879,10 @@ form .row label {
 .words.ring h2 {
   font-weight: 400;
   letter-spacing: 0.12em;
-  font-size: clamp(24px, 7.4vw, 34px);
+  font-size: min(
+    clamp(24px, 7.4vw, 34px),
+    calc((100vw - 140px) / var(--len) / 0.82)
+  );
 }
 .words.ring p {
   margin-top: 10px;
@@ -2304,13 +1902,50 @@ form .row label {
   font:
     400 18px/1.55 "Space Grotesk Variable",
     sans-serif;
+  animation: none;
 }
-.complete .words .primary {
-  align-self: stretch;
-  min-height: 54px;
+.complete .words li {
+  animation: words-in 1s calc(var(--wd, 0.6s) + 0.3s + var(--k) * 0.08s)
+    cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .complete .words {
   padding-bottom: 60px;
+}
+/* Start check-in: a pane of glass with a slow glint, lit by the tone. */
+.aff-go {
+  position: relative;
+  align-self: stretch;
+  min-height: 54px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 0 28px color-mix(in srgb, var(--tone) 26%, transparent),
+    0 0 32px color-mix(in srgb, var(--tone) 22%, transparent);
+  color: #fff;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+.aff-go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 65%
+  );
+  translate: -100% 0;
+  animation: glint-across 3.2s calc(var(--wd, 0.6s) + 1.2s) ease-in-out infinite;
+}
+@keyframes glint-across {
+  60%,
+  100% {
+    translate: 100% 0;
+  }
 }
 
 .affirm.poster .affirm-tap {
@@ -2324,6 +1959,7 @@ form .row label {
   min-height: 44px;
   font-size: 10px;
   color: rgba(255, 255, 255, 0.8);
+  -webkit-tap-highlight-color: transparent;
 }
 .affirm.poster .affirm-tap i {
   width: 18px;
@@ -2332,6 +1968,10 @@ form .row label {
   background: #fff;
   box-shadow: none;
   position: relative;
+  transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.affirm.poster .affirm-tap:hover i {
+  translate: 4px 0;
 }
 .affirm.poster .affirm-tap i::after {
   content: "";
