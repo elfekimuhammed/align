@@ -1604,6 +1604,9 @@ form .row label {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  /* Its own stacking context, so the layers' order stays beneath the words. */
+  isolation: isolate;
+  z-index: 0;
 }
 /* Each poster's light is painted once; it only fades and drifts. */
 .light {
@@ -1622,6 +1625,7 @@ form .row label {
 .light.on {
   opacity: 1;
   scale: 1;
+  z-index: 2;
   animation-play-state: running;
 }
 @keyframes light-drift {
@@ -1648,6 +1652,246 @@ form .row label {
   75% {
     transform: translate(-7px, 20px);
   }
+}
+/* Transitions between posters. The card being left stays beneath at full
+   strength (.was) while the new one (.on) is revealed over it. */
+.light.was {
+  opacity: 1;
+  scale: 1;
+  z-index: 1;
+  transition: none;
+}
+.light.on[class*="in-"] {
+  transition: none;
+}
+@property --b {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+/* Iris: a circle opening from where you tapped, a ring of light on its edge. */
+.light.in-iris {
+  animation:
+    iris 1.5s cubic-bezier(0.6, 0, 0.25, 1) both,
+    light-drift 16s ease-in-out infinite alternate;
+}
+@keyframes iris {
+  from {
+    clip-path: circle(0px at var(--ox) var(--oy));
+  }
+  to {
+    clip-path: circle(110vmax at var(--ox) var(--oy));
+  }
+}
+@property --r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.fx-ring {
+  position: absolute;
+  left: var(--ox);
+  top: var(--oy);
+  z-index: 3;
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 0 26px var(--tone),
+    inset 0 0 26px var(--tone);
+  animation: fx-ring 1.5s cubic-bezier(0.6, 0, 0.25, 1) both;
+}
+@keyframes fx-ring {
+  from {
+    --r: 0px;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  to {
+    --r: 110vmax;
+    opacity: 0;
+  }
+}
+/* Sweep: a band of light crosses on a slant, the new poster behind it. */
+.light.in-sweep {
+  animation:
+    sweep 1.1s cubic-bezier(0.65, 0, 0.25, 1) both,
+    light-drift 16s ease-in-out infinite alternate;
+}
+@keyframes sweep {
+  from {
+    clip-path: polygon(0 0, 0 0, -40% 100%, -40% 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 140% 0, 100% 100%, -40% 100%);
+  }
+}
+.fx-band {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  z-index: 3;
+  width: 90px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--tone) 55%, transparent) 35%,
+    rgba(255, 255, 255, 0.95) 50%,
+    color-mix(in srgb, var(--tone) 55%, transparent) 65%,
+    transparent
+  );
+  filter: blur(6px);
+  transform: translateX(-40vw) skewX(-20deg);
+  animation: fx-band 1.1s cubic-bezier(0.65, 0, 0.25, 1) both;
+}
+@keyframes fx-band {
+  to {
+    transform: translateX(130vw) skewX(-20deg);
+    opacity: 0.4;
+  }
+}
+/* Zoom: the old light rushes past; the new one comes up from behind. */
+.light.out-zoom {
+  animation: zoom-out 1s cubic-bezier(0.5, 0, 0.75, 0) both;
+  z-index: 3;
+}
+@keyframes zoom-out {
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+    filter: blur(14px);
+  }
+}
+.light.in-zoom {
+  animation:
+    zoom-in 1.3s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    light-drift 16s ease-in-out infinite alternate;
+}
+@keyframes zoom-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+/* Blinds: the new poster fills in through slats. */
+.light.in-blinds {
+  -webkit-mask-image: linear-gradient(#000 var(--b), transparent var(--b));
+  mask-image: linear-gradient(#000 var(--b), transparent var(--b));
+  -webkit-mask-size: 100% 9vh;
+  mask-size: 100% 9vh;
+  animation:
+    blinds 1.1s cubic-bezier(0.6, 0, 0.3, 1) both,
+    light-drift 16s ease-in-out infinite alternate;
+}
+@keyframes blinds {
+  from {
+    --b: 0%;
+  }
+  to {
+    --b: 101%;
+  }
+}
+/* Glitch: a short torn, colour-split cut. */
+.light.in-glitch {
+  animation:
+    glitch-in 0.7s steps(1) both,
+    light-drift 16s ease-in-out infinite alternate;
+}
+@keyframes glitch-in {
+  0% {
+    clip-path: inset(10% 0 70% 0);
+    transform: translateX(-6%);
+    filter: hue-rotate(90deg) saturate(2);
+  }
+  12% {
+    clip-path: inset(55% 0 20% 0);
+    transform: translateX(5%);
+  }
+  24% {
+    clip-path: inset(0 0 45% 0);
+    transform: translateX(-3%);
+    filter: hue-rotate(-60deg) saturate(2);
+  }
+  36% {
+    clip-path: inset(30% 0 0 0);
+    transform: translateX(2%);
+  }
+  48% {
+    clip-path: inset(0 0 10% 0);
+    transform: translateX(-1%);
+    filter: none;
+  }
+  60% {
+    clip-path: inset(0);
+    transform: translateX(1.5%);
+  }
+  72%,
+  100% {
+    clip-path: inset(0);
+    transform: none;
+    filter: none;
+  }
+}
+.light.out-glitch {
+  animation: glitch-out 0.7s steps(1) both;
+}
+@keyframes glitch-out {
+  0% {
+    transform: translateX(4%);
+    filter: hue-rotate(-90deg);
+  }
+  20% {
+    transform: translateX(-5%) scaleY(1.04);
+  }
+  40% {
+    transform: translateX(2%);
+    opacity: 0.6;
+  }
+  60%,
+  100% {
+    opacity: 0;
+  }
+}
+/* The words being left blur away and spread out above the new ones. */
+.words.leaving {
+  pointer-events: none;
+}
+.words.leaving:not(.ring) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 72px;
+  bottom: 0;
+}
+.words.leaving > * {
+  animation: words-out 0.6s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+.words.side.leaving > h2 {
+  animation-name: words-out-side;
+}
+@keyframes words-out {
+  to {
+    opacity: 0;
+    filter: blur(12px);
+    letter-spacing: 0.3em;
+    transform: translateY(-8px);
+  }
+}
+@keyframes words-out-side {
+  to {
+    opacity: 0;
+    filter: blur(12px);
+    letter-spacing: 0.3em;
+    transform: rotate(180deg) translateY(8px);
+  }
+}
+/* New words wait for the reveal to be under way. */
+.words[class*="after-"] > * {
+  animation-delay: calc(0.55s + var(--n, 0) * 0.16s);
 }
 /* Progress: a thin line per card along the foot. */
 .aff-progress {

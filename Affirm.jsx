@@ -326,7 +326,7 @@ function poster(canvas, look) {
 
 // One poster's light. While it is the one showing (and while it fades out)
 // it moves at about 30 frames a second; otherwise it holds still.
-function Light({ look, on, motion }) {
+function Light({ look, on, motion, cls }) {
   const ref = useRef(null);
   useEffect(() => {
     const draw = poster(ref.current, look),
@@ -347,14 +347,14 @@ function Light({ look, on, motion }) {
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);
   }, [look, on, motion]);
-  return (
-    <canvas
-      ref={ref}
-      className={on ? "light on" : "light"}
-      aria-hidden="true"
-    />
-  );
+  return <canvas ref={ref} className={"light " + cls} aria-hidden="true" />;
 }
+
+// How one poster gives way to the next, picked at random each time: an iris
+// opening from the tap, a band of light sweeping across, a zoom through,
+// blinds, or a short glitch.
+const FX = ["iris", "sweep", "zoom", "blinds", "glitch"];
+const FX_MS = 1600;
 
 // Affirmations as a run of posters: each tenet's light, a soft ribbon, arc,
 // ring or wave in its colour and the palette's, blurred wide over a deep
@@ -398,11 +398,66 @@ export function Affirm({ db, colors, close, checkIn }) {
     return out;
   });
   const look = looks[Math.min(shown, n + 1)];
-  const advance = () => {
+  // The card being left, and how: kept on screen while the new one arrives.
+  const [leaving, setLeaving] = useState(null);
+  useEffect(() => {
+    if (!leaving) return;
+    const id = setTimeout(() => setLeaving(null), FX_MS);
+    return () => clearTimeout(id);
+  }, [leaving]);
+  const advance = (e) => {
     if (done) return;
+    const x = e?.clientX ? (e.clientX / innerWidth) * 100 : 50,
+      y = e?.clientY ? (e.clientY / innerHeight) * 100 : 60;
+    let fx = FX[Math.floor(Math.random() * FX.length)];
+    if (fx === leaving?.fx) fx = FX[(FX.indexOf(fx) + 1) % FX.length];
+    setLeaving(motion ? { from: shown, fx, x, y } : null);
     setShown(shown + 1);
     navigator.vibrate?.(12);
   };
+  const at = Math.min(shown, n + 1),
+    fx = leaving?.fx;
+  // The words of one card.
+  const words = (i) => {
+    const x = i > 0 && i <= n ? tenets[i - 1] : null;
+    if (i === 0)
+      return (
+        <>
+          <small className="kicker">Affirmations · {n} tenets</small>
+          <h2>{db.persona || "Read slowly"}</h2>
+          <p>Let each one land.</p>
+        </>
+      );
+    if (x)
+      return (
+        <>
+          <h2>{x.name}</h2>
+          {x.detail && <p>{x.detail}</p>}
+        </>
+      );
+    return (
+      <>
+        <h2>{db.persona || "Aligned"}</h2>
+        <ul>
+          {tenets.map((y, k) => (
+            <li key={y.id} style={{ "--k": k }}>
+              {y.name}
+            </li>
+          ))}
+        </ul>
+        <button
+          className="primary"
+          onClick={(e) => {
+            e.stopPropagation();
+            checkIn();
+          }}
+        >
+          Start check-in
+        </button>
+      </>
+    );
+  };
+
   useEffect(() => {
     const key = (e) => {
       if (e.key === "Escape") close();
@@ -422,17 +477,30 @@ export function Affirm({ db, colors, close, checkIn }) {
       role="dialog"
       aria-modal="true"
       aria-label="Affirmations"
-      style={{ "--tone": css(look.tone) }}
+      style={{
+        "--tone": css(look.tone),
+        "--ox": (leaving?.x ?? 50) + "%",
+        "--oy": (leaving?.y ?? 60) + "%",
+      }}
     >
       <div className="lights">
         {looks.map((l, i) => (
           <Light
             key={i}
             look={l}
-            on={i === Math.min(shown, n + 1)}
+            on={i === at}
             motion={motion}
+            cls={
+              i === at
+                ? "on" + (fx ? " in-" + fx : "")
+                : leaving && i === leaving.from
+                  ? "was out-" + fx
+                  : ""
+            }
           />
         ))}
+        {fx === "sweep" && <i className="fx-band" key={"b" + shown} />}
+        {fx === "iris" && <i className="fx-ring" key={"r" + shown} />}
       </div>
       <i className="grain" aria-hidden="true" />
       <div className="aff-progress" aria-hidden="true">
@@ -448,45 +516,25 @@ export function Affirm({ db, colors, close, checkIn }) {
           ✕
         </button>
       </div>
-      <div className={"words " + look.layout} key={shown} onClick={advance}>
-        {shown === 0 && (
-          <>
-            <small className="kicker">Affirmations · {n} tenets</small>
-            <h2>{db.persona || "Read slowly"}</h2>
-            <p>Let each one land.</p>
-          </>
-        )}
-        {t && (
-          <>
-            <h2>{t.name}</h2>
-            {t.detail && <p>{t.detail}</p>}
-          </>
-        )}
-        {done && (
-          <>
-            <h2>{db.persona || "Aligned"}</h2>
-            <ul>
-              {tenets.map((x, i) => (
-                <li key={x.id} style={{ "--k": i }}>
-                  {x.name}
-                </li>
-              ))}
-            </ul>
-            <button
-              className="primary"
-              onClick={(e) => {
-                e.stopPropagation();
-                checkIn();
-              }}
-            >
-              Start check-in
-            </button>
-          </>
-        )}
+      {leaving && (
+        <div
+          className={"words leaving " + looks[leaving.from].layout}
+          key={"out" + leaving.from}
+          aria-hidden="true"
+        >
+          {words(leaving.from)}
+        </div>
+      )}
+      <div
+        className={"words " + look.layout + (fx ? " after-" + fx : "")}
+        key={shown}
+        onClick={advance}
+      >
+        {words(shown)}
       </div>
       {!done && (
         <>
-          <button className="affirm-tap" onClick={advance}>
+          <button className="affirm-tap" onClick={(e) => advance(e)}>
             {shown ? "Next" : "Begin"} <i aria-hidden="true" />
           </button>
           <button className="aff-skip" onClick={checkIn}>
