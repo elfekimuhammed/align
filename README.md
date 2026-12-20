@@ -23,7 +23,14 @@ A fresh install asks what to call you (skip it if you like), then greets you by 
 - **Live colours.** On Random, the gradient fades to a new one every 40 seconds while the app is open (tap the logo to shuffle now). Motion off keeps it still.
 - **Back button** (Android) closes an open dialog first, then steps back through the tabs you visited, then Today; only then does it leave the app.
 - **Done log** (Settings) keeps every Done and Undo on commitments and stacks, from the app or the widget, with the time it happened. It's part of the JSON backup and keeps the latest 2,000 entries.
-- **Home-screen widget** (Android): long-press the home screen, Widgets, ALIGN today. It lists today's commitments and stacks with their planned time and Done buttons. Taps are saved on the phone and applied the next time ALIGN opens. After midnight it clears yesterday's ticks within half an hour; open ALIGN to load the new day's list.
+- **Home-screen widgets** (Android): long-press the home screen, Widgets, ALIGN. Taps change the widget at once, are saved on the phone and are applied the next time ALIGN opens. After midnight they clear yesterday's ticks within half an hour; open ALIGN to load the new day.
+  - **ALIGN board** (4×5, full screen): greeting, this week's score with its change and a meter coloured by tenet, each tenet's week average, planned time left and when to start, Next up with Done, two more open items, the stack in progress as tappable habits, a 1–5 rating for the next unrated measure, and a tenet line.
+  - **ALIGN today** (4×3): today's commitments and stacks with Done buttons.
+  - **ALIGN next up** (2×1): the next open commitment or stack and a Done button.
+  - **ALIGN score** (2×2): this week's score, its change from last week and the tenet to focus on.
+  - **ALIGN rate** (4×1): rate measures 1–5 one after another.
+  - **ALIGN stack** (4×2): the stack in progress, a tap ticks one habit.
+  - **ALIGN tenet** (2×2): one of your tenets and its line, a different one each day.
 - **Settings** sets your name, persona line and optional day end, picks a colour palette (twelve multi-hue gradients, or Random to get a new one each launch; tap the logo to shuffle), toggles motion and handles backup, restore and erasing all data. Motion off stops every animation, including the count-ups. Backup JSON is unencrypted. Keep it private. Restore and erase replace current data.
 
 Android and each browser profile keep separate local data. Export before uninstalling or changing devices. Every build is signed with the same key, so a new APK installs over the old one and keeps your data. No account, internet permission or cloud sync.

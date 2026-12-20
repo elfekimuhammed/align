@@ -60,7 +60,8 @@ try {
   assert.equal(hidden.callbacks, 0);
   assert.equal(hidden.paints, 0);
   assert.equal(still.callbacks, 0);
-  assert.equal(still.widget, 1);
+  // Once on load and once for the rating, which the widgets show.
+  assert.equal(still.widget, 2);
 } finally {
   await browser.close();
 }

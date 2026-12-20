@@ -2258,7 +2258,17 @@ function App() {
   const lastWidget = useRef(null);
   useEffect(() => {
     if (!db || !window.AlignNative?.widget) return;
-    const payload = JSON.stringify(widgetState(db, today));
+    const left = planItems(db, today, db.days[today] || {}).reduce(
+        (t, x) => t + x.left,
+        0,
+      ),
+      payload = JSON.stringify(
+        widgetState(db, today, {
+          left,
+          startBy:
+            db.dayEnds && left ? fmtClock(clockAt(db.dayEnds, left)) : "",
+        }),
+      );
     if (lastWidget.current === payload) return;
     window.AlignNative.widget(payload);
     lastWidget.current = payload;

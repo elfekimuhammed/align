@@ -636,3 +636,32 @@ test("what helps compares a fed measure on done and not-done days", async () => 
     [1, 1, "good", "bad", null],
   );
 });
+
+test("widgets can rate a measure and tick one habit", () => {
+  const db = sample();
+  const p = db.points[0],
+    s = db.stacks[0],
+    x = s.steps[0];
+  const state = widgetState(db, "2026-12-19", { left: 20, startBy: "9:40 PM" });
+  assert.equal(state.plan.startBy, "9:40 PM");
+  assert.ok(state.rates.some((r) => r.id === p.id));
+  assert.ok(Array.isArray(state.score.tenets));
+  let next = applyWidget(db, { k: "r", id: p.id, day: "2026-12-19", v: 4 });
+  assert.equal(next.days["2026-12-19"].ratings[p.id], 4);
+  // Out-of-range ratings are ignored.
+  assert.equal(
+    applyWidget(next, { k: "r", id: p.id, day: "2026-12-19", v: 9 }),
+    next,
+  );
+  next = applyWidget(next, {
+    k: "t",
+    id: x.id,
+    stack: s.id,
+    day: "2026-12-19",
+    done: true,
+  });
+  assert.equal(next.days["2026-12-19"].done[x.id], true);
+  const after = widgetState(next, "2026-12-19");
+  assert.equal(after.rates.find((r) => r.id === p.id).v, 4);
+  if (s.steps.length > 1) assert.equal(after.stack.steps[0].done, true);
+});
