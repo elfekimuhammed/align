@@ -65,8 +65,11 @@ try {
   await click("Commitments");
   await click("New commitment");
   await page.getByLabel("Name").fill("Exercise");
-  await click("Health");
-  await click("Care");
+  // Feeding a measure brings its tenets; they aren't picked twice.
+  await click("Energy");
+  await page
+    .locator("form .hint", { hasText: /Health.*Care|Care.*Health/ })
+    .waitFor();
   await click("Times / week");
   await click("More");
   await click("Save commitment");
@@ -94,9 +97,11 @@ try {
   await page.getByText("✓ Stack done").waitFor();
   await click("Undo Exercise");
   await click("Today");
-  await page.getByText("0 of 4 this week").waitFor();
-  await click("Stacks");
+  // Exercise is a habit in the stack now, so Today ticks it there, once.
+  await page.getByRole("button", { name: "Done: Exercise" }).waitFor();
+  assert.equal(await page.getByText("0 of 4 this week").count(), 0);
   await click("Done: Exercise");
+  await page.getByRole("button", { name: "Undo Exercise" }).waitFor();
   await page.reload();
   await click("Analysis");
   await page.locator(".hud-big b", { hasText: "5.00" }).waitFor();

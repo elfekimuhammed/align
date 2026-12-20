@@ -6,6 +6,7 @@ import {
   isDone,
   logDone,
   stackDone,
+  stackDue,
   stackMinutes,
   stepDone,
   stepOf,
@@ -94,8 +95,11 @@ export function widgetExtras(db, day, plan = {}, phone = null) {
     row = db.days[day] || {},
     open =
       db.stacks.find(
-        (s) => s.steps.length && !s.steps.every((x) => stepDone(db, row, x)),
-      ) || db.stacks.find((s) => s.steps.length),
+        (s) =>
+          s.steps.length &&
+          stackDue(s, day) &&
+          !s.steps.every((x) => stepDone(db, row, x)),
+      ) || db.stacks.find((s) => s.steps.length && stackDue(s, day)),
     told = db.tenets.filter((t) => live(t) && t.detail?.trim()),
     n = Math.floor(new Date(day + "T12:00:00") / 864e5);
   const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
@@ -156,7 +160,9 @@ export function widgetState(db, day, plan, phone) {
       ...(c.perWeek ? { count, per: c.perWeek } : {}),
     });
   }
-  for (const s of db.stacks)
+  for (const s of db.stacks.filter(
+    (s) => stackDue(s, day) || stackDone(db, row, s),
+  ))
     items.push({
       k: "s",
       id: s.id,

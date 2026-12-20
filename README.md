@@ -42,11 +42,28 @@ Use Node 22.12+ and npm. Run `npm ci`, `npm test` and `npm run build`. Tests and
 
 For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Set ANDROID_JAR to the platform android.jar and BUILD_TOOLS to the absolute build tools directory. Run `android/build.sh`. The script builds a single offline HTML asset and packages it with a native WebView shell in dist/ALIGN.apk. Android 8+ with a current Android System WebView is required. Without ALIGN_KEY and ALIGN_KEY_PASS it signs with a throwaway test key in android/test.p12, which never goes into source control.
 
+### Speed
+
+The page thread is kept free for taps and scrolling:
+
+- The flowing dot field behind the title draws in a worker thread (OffscreenCanvas), with each dot's sines precomputed. Browsers without OffscreenCanvas, or where the worker fails, draw it on the page thread. `motion-check.mjs` checks that it animates off the page thread and stops when scrolled away or still.
+- Moving gradients on bars slide a painted layer with `transform`, which the graphics chip runs without repainting. Gradient text drifts once when its page appears, then rests.
+- A palette change is one view transition: one restyle, then a crossfade of two snapshots.
+- Visited pages stay mounted but hidden (`display: none`), and Library, Stacks and Analysis are built ahead in idle time, so a tab switch shows a page that already exists.
+
 ### Release builds
 
 `.github/workflows/android.yml` builds the APK on every push to main, or by hand from the Actions tab. Each merge produces an `ALIGN-apk` artifact, and the newest main build is published to the [latest release](https://github.com/elfekimuhammed/align/releases/download/latest/ALIGN.apk).
 
 Builds are signed with `android/align.p12` (password `android`), which is kept in the repo on purpose: anyone can build an update, and this app holds no secrets worth protecting. To use a private key instead, set the repository secrets `ALIGN_KEYSTORE_BASE64` (the keystore, base64) and `ALIGN_KEY_PASSWORD`; an APK signed with a different key will not install over one signed with this key.
+
+## How the pieces fit
+
+- **Tenets** are why. **Measures** are how a day felt, rated 1–5 (Energy, Focus, Stress, Happiness), each linked to tenets. **Commitments** are what you do; a commitment can feed measures, and it then takes their tenets, so the link is set once. **Stacks** are routines of habits; a habit can be one of your commitments.
+- Analysis shows each tenet's average rating and, beside it, how much of its commitments you kept.
+- A stack runs every day unless given weekdays. A commitment that is a habit in one of today's stacks is ticked inside that stack on Today, and not listed again among commitments.
+- A "times a week" commitment is planned on the days you do it. In What helps, rest days after the weekly quota is met don't count as skipped.
+- The day turns over at 4 am, so a rating or tick after midnight lands on the day you are still living. Widgets follow the same rule.
 
 ## Automations and phone signals (0.2)
 

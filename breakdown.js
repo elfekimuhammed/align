@@ -51,7 +51,8 @@ export function segments(parts, lit) {
 // `weeks` is the period's Monday-start weeks (each a list of its days inside
 // the period). Today only counts once it's done, so an open day isn't a miss.
 export function keeping(db, weeks, day, helpers) {
-  const { scheduled, live, isDone, weekStart, shift, colorOf } = helpers;
+  const { scheduled, live, isDone, weekStart, shift, colorOf } = helpers,
+    stackDue = helpers.stackDue || (() => true);
   const start = weeks[0]?.[0];
   if (!start) return [];
   const rows = [];
@@ -122,7 +123,11 @@ export function keeping(db, weeks, day, helpers) {
       want = 0;
     const cells = weeks.map((w) => {
       const days = w.filter(
-        (d) => first && d >= first && (d < day || db.days[d]?.done?.[s.id]),
+        (d) =>
+          first &&
+          d >= first &&
+          (stackDue(s, d) || db.days[d]?.done?.[s.id]) &&
+          (d < day || db.days[d]?.done?.[s.id]),
       );
       const done = days.filter((d) => db.days[d]?.done?.[s.id]).length;
       got += done;
@@ -149,10 +154,18 @@ export function keeping(db, weeks, day, helpers) {
 // on days the commitment was done versus days it was due and not done.
 // Needs `min` rated days on each side before it says anything.
 // Returns { ready: [...], waiting: [...] }, ready sorted by size of effect.
-export function helps(db, dates, { due, isDone, min = 3 }) {
+export function helps(db, dates, { due, isDone, weekStart, shift, min = 3 }) {
   const ready = [],
     waiting = [];
   const ok = (v) => Number.isInteger(v) && v >= 1 && v <= 5;
+  // A rest day after a weekly quota was met is not a skipped day.
+  const metBefore = (c, d) => {
+    if (!weekStart || !shift) return false;
+    let n = 0;
+    for (let x = weekStart(d); x < d; x = shift(x, 1))
+      if (isDone(c, db.days[x]?.actual?.[c.id])) n++;
+    return n >= c.perWeek;
+  };
   for (const c of db.commitments) {
     if (c.archived) continue;
     for (const mid of c.feeds || []) {
@@ -165,7 +178,7 @@ export function helps(db, dates, { due, isDone, min = 3 }) {
           v = row?.ratings?.[mid];
         if (!ok(v)) continue;
         if (isDone(c, row.actual?.[c.id])) on.push(v);
-        else if (due(c, d)) off.push(v);
+        else if (due(c, d) && !(c.perWeek && metBefore(c, d))) off.push(v);
       }
       const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
       if (on.length >= min && off.length >= min)

@@ -12,6 +12,9 @@ try {
   });
   const errors = [];
   p.on("pageerror", (e) => errors.push(String(e)));
+  // The dot field draws in a worker; count its frames there.
+  let worker = null;
+  p.on("worker", (w) => (worker = w));
   await p.addInitScript((db) => {
     localStorage.setItem("align.personal.v1", JSON.stringify(db));
     window.stats = { widget: 0, callbacks: 0, paints: 0, ms: 0 };
@@ -32,12 +35,26 @@ try {
   }, sample());
   await p.goto("http://localhost:5173/dist/index.html");
   await p.waitForSelector(".hero .field");
+  await p.waitForTimeout(300);
+  assert.ok(worker, "the field runs in a worker");
+  await worker.evaluate(() => {
+    self.drawn = 0;
+    const clear = OffscreenCanvasRenderingContext2D.prototype.clearRect;
+    OffscreenCanvasRenderingContext2D.prototype.clearRect = function (...a) {
+      self.drawn++;
+      return clear.apply(this, a);
+    };
+  });
   const measure = async () => {
     await p.evaluate(() =>
       Object.assign(stats, { callbacks: 0, paints: 0, ms: 0 }),
     );
+    await worker.evaluate(() => (self.drawn = 0));
     await p.waitForTimeout(600);
-    return p.evaluate(() => stats);
+    return {
+      ...(await p.evaluate(() => stats)),
+      worker: await worker.evaluate(() => self.drawn),
+    };
   };
   for (let i = 0; i < 8; i++)
     await p.evaluate(() => dispatchEvent(new Event("resize")));
@@ -56,10 +73,13 @@ try {
   const still = await measure();
   console.log({ visible, hidden, still, errors });
   assert.deepEqual(errors, []);
-  assert.ok(visible.paints > 0);
-  assert.equal(hidden.callbacks, 0);
-  assert.equal(hidden.paints, 0);
-  assert.equal(still.callbacks, 0);
+  // The field animates, entirely off the page's own thread.
+  assert.ok(visible.worker > 5);
+  assert.equal(visible.paints, 0);
+  // Scrolled out of view or still: no frames.
+  assert.equal(hidden.worker, 0);
+  assert.ok(still.worker <= 1);
+  assert.equal(still.paints, 0);
   // Once on load and once for the rating, which the widgets show.
   assert.equal(still.widget, 2);
 } finally {

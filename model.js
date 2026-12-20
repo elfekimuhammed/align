@@ -2,6 +2,11 @@ export const uid = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
     n.toString(16).padStart(2, "0"),
   ).join("");
+// The day you are living: until 4 am it is still yesterday, so a rating or
+// tick after midnight lands on the day it belongs to.
+export const ROLLOVER = 4;
+export const dayOf = (date = new Date()) =>
+  dateKey(new Date(date.getTime() - ROLLOVER * 3600e3));
 export const dateKey = (date = new Date()) =>
   [
     date.getFullYear(),
@@ -114,6 +119,9 @@ export function validate(db) {
       (s) =>
         item(s) &&
         (s.at == null || /^([01]\d|2[0-3]):[0-5]\d$/.test(s.at)) &&
+        (s.week == null ||
+          (list(s.week, (n) => Number.isInteger(n) && n >= 0 && n < 7) &&
+            s.week.length > 0)) &&
         list(
           s.steps,
           (x) =>
@@ -352,7 +360,27 @@ export function nextHue(tenets) {
   while (used.has(h)) h++;
   return h;
 }
+// A commitment's tenets follow the measures it feeds, so the link is set in
+// one place. A commitment that feeds nothing keeps tenets picked by hand.
+// Returns db itself when nothing changes.
+export function syncTenets(db) {
+  if (!db) return db;
+  let changed = false;
+  const commitments = db.commitments.map((c) => {
+    const fed = db.points.filter(
+      (p) => !p.archived && (c.feeds || []).includes(p.id),
+    );
+    if (!fed.length) return c;
+    const tags = [...new Set(fed.flatMap((p) => p.tags))];
+    if (tags.length === c.tags.length && tags.every((t) => c.tags.includes(t)))
+      return c;
+    changed = true;
+    return { ...c, tags };
+  });
+  return changed ? { ...db, commitments } : db;
+}
 export function migrate(db) {
+  db = syncTenets(db);
   if (!db || db.tenets.every((t) => Number.isInteger(t.hue))) return db;
   const tenets = [];
   db.tenets.forEach((t, i) => {
@@ -362,6 +390,15 @@ export function migrate(db) {
   });
   return { ...db, tenets };
 }
+// Stacks run every day unless given weekdays.
+export const stackDue = (s, d) =>
+  !s.week || s.week.includes(new Date(d + "T12:00:00").getDay());
+// A commitment that is a habit in a stack due that day is ticked inside the
+// stack, so Today lists it there and not again among commitments.
+export const inStack = (db, c, d) =>
+  db.stacks.some(
+    (s) => !s.archived && stackDue(s, d) && s.steps.some((x) => x.ref === c.id),
+  );
 export const scheduled = (c, d) =>
   d >= c.start &&
   (!c.archived || d < c.archived) &&

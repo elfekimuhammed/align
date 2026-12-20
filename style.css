@@ -121,9 +121,44 @@ small,
   background: var(--grad);
   background-size: 300% 100%;
 }
-.strip {
-  animation: drift 9s ease-in-out infinite alternate;
+/* Moving gradients slide a wide painted layer under a clipped box. Moving
+   the layer (transform) is done by the graphics chip; moving the gradient
+   itself (background-position) repainted the box on every frame. */
+.strip,
+.progress.full .track i,
+.budget-bar i {
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+  background: none;
 }
+.strip::before,
+.progress.full .track i::before,
+.budget-bar i::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 300%;
+  background: var(--grad);
+  will-change: transform;
+  animation: slide 9s ease-in-out infinite alternate;
+}
+.progress.full .track i::before {
+  animation-duration: 3s;
+  animation-timing-function: linear;
+}
+.budget-bar i::before {
+  animation-duration: 6s;
+  animation-timing-function: linear;
+}
+@keyframes slide {
+  to {
+    transform: translateX(-66.667%);
+  }
+}
+/* Gradient text can't slide a layer, so it drifts once as its page
+   appears and then rests: no repaints while you read. */
 @keyframes drift {
   from {
     background-position: 0% 50%;
@@ -662,7 +697,7 @@ form .row label {
   letter-spacing: -0.04em;
   background: var(--grad);
   background-size: 300% 100%;
-  animation: drift 9s ease-in-out infinite alternate;
+  animation: drift 2.4s ease-out both;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -1195,7 +1230,7 @@ form .row label {
   background-clip: text;
   color: transparent;
   filter: drop-shadow(0 0 18px color-mix(in srgb, var(--c2) 35%, transparent));
-  animation: sheen 9s linear infinite;
+  animation: drift 2.4s ease-out both;
 }
 .hud-big .of {
   font: var(--mono);
@@ -1213,11 +1248,6 @@ form .row label {
 }
 .hud-big .down {
   color: #ff9a8a;
-}
-@keyframes sheen {
-  to {
-    background-position: 300% 0;
-  }
 }
 
 .meter {
@@ -1496,9 +1526,7 @@ form .row label {
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
-  background: var(--grad);
-  background-size: 300% 100%;
-  animation: drift 12s ease-in-out infinite alternate;
+  background: linear-gradient(180deg, var(--c1), var(--c2), var(--c3));
 }
 .affirm-cta small {
   font: var(--mono);
@@ -1959,7 +1987,6 @@ form .row label {
 }
 /* everything rated: the progress bar shines */
 .progress.full .track i {
-  animation: drift 3s linear infinite alternate;
   box-shadow: 0 0 10px var(--c1);
 }
 .progress.full small {
@@ -2185,11 +2212,8 @@ small.muted {
 .budget-bar i {
   display: block;
   height: 100%;
-  background: var(--grad);
-  background-size: 300% 100%;
   box-shadow: 0 0 10px var(--c1);
   transition: width 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: drift 6s linear infinite alternate;
 }
 .budget p {
   margin: 10px 0 0;
@@ -3390,7 +3414,7 @@ label.or {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: drift 6s ease-in-out infinite alternate;
+  animation: drift 2.4s ease-out both;
 }
 
 /* ---------- done tray ---------- */
@@ -4160,4 +4184,167 @@ form .hint {
 }
 .keep[hidden] {
   display: none;
+}
+
+/* ---------- analysis: measures ---------- */
+/* One row per measure: name, change, average, then a ribbon of bars (one
+   per day, or per week past a month) with a hairline at the average. */
+.measures {
+  margin-bottom: 18px;
+}
+.mrow {
+  position: relative;
+  margin-top: 8px;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid var(--edge);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--tc) 10%, transparent),
+      transparent 55%
+    ),
+    #0a0f18;
+  animation: enter 0.4s min(150ms, calc(var(--n) * 24ms)) both;
+}
+.mrow::before {
+  content: "";
+  position: absolute;
+  inset: -1px auto -1px -1px;
+  width: 3px;
+  background: var(--tc);
+}
+.mrow-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: baseline;
+  font: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.mrow-top > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.mrow-top small {
+  font-size: 10px;
+}
+.mrow-top .up {
+  color: var(--good);
+}
+.mrow-top .down {
+  color: var(--bad);
+}
+.mrow-top b {
+  font:
+    700 22px/1 "Space Grotesk Variable",
+    sans-serif;
+  letter-spacing: -0.03em;
+  color: var(--tc);
+  min-width: 2.2em;
+  text-align: right;
+}
+.mrow-top b .counter {
+  font: inherit;
+}
+.ribbon {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 30px;
+  margin-top: 8px;
+}
+.ribbon i {
+  flex: 1;
+  min-width: 2px;
+  height: calc(18% + var(--h) * 82%);
+  background: color-mix(in srgb, var(--tc) calc(35% + var(--h) * 65%), #0e1420);
+  transform-origin: bottom;
+  animation: rise 0.45s min(260ms, calc(var(--j) * 8ms))
+    cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ribbon i[data-gap] {
+  height: 2px;
+  background: #1a2232;
+}
+/* the period's average, as a hairline across the bars */
+.ribbon u {
+  position: absolute;
+  inset: auto 0 calc(18% + var(--mean) * 82%) 0;
+  height: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--ink) 55%, transparent);
+  pointer-events: none;
+}
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+.mrow p {
+  margin: 6px 0 0;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.mrow p em {
+  font-style: normal;
+  color: var(--good);
+}
+.still .mrow,
+.still .ribbon i {
+  animation: none;
+}
+
+/* ---------- Today: habits inside a stack tick one by one ---------- */
+.habits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.habit {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--edge);
+  background: #0a0f18;
+  color: var(--ink);
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  animation: enter 0.3s calc(var(--i) * 40ms) both;
+}
+.habit[aria-pressed="true"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c1) 22%, #0a0f18);
+  color: var(--c1);
+}
+.habits em {
+  font: var(--mono);
+  font-size: 10px;
+  font-style: normal;
+  color: var(--mut);
+}
+.still .habit {
+  animation: none;
+}
+
+/* a tenet's tile: how it felt (the number) and how much was kept */
+.tile-kept {
+  display: block;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.tile-kept em {
+  font-style: normal;
+  color: var(--tc);
 }

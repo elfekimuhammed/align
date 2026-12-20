@@ -7,7 +7,13 @@ import {
   DailySignals,
   SignalAnalysis,
 } from "./Tracking";
-import React, { useState, useEffect, useRef, useDeferredValue } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useDeferredValue,
+  startTransition,
+} from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/space-grotesk/index.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
@@ -25,6 +31,11 @@ import {
   uid,
   validate,
   dateKey,
+  dayOf,
+  ROLLOVER,
+  stackDue,
+  inStack,
+  syncTenets,
   shift,
   score,
   avg,
@@ -142,9 +153,11 @@ function useLivePalette(colors, motion) {
 // Visited pages stay mounted but hidden: switching back replays the built
 // page instead of rebuilding it, and display:none keeps hidden pages out of
 // style and layout work while the colours drift.
-function Keep({ on, children }) {
+// With warm, a page not yet visited is built ahead, hidden, so even the
+// first tap on it only shows what is already there.
+function Keep({ on, warm, children }) {
   const last = useRef(null);
-  if (on) last.current = children;
+  if (on || (warm && last.current === null)) last.current = children;
   if (last.current === null) return null;
   return (
     <div className="keep" hidden={!on}>
@@ -200,6 +213,8 @@ function Glitch({ children, motion: on }) {
 const clockAt = (hhmm, minus = 0) => {
   const [h, m] = hhmm.split(":").map(Number),
     d = new Date();
+  // Past midnight but before 4 am, the day being lived started yesterday.
+  if (d.getHours() < ROLLOVER) d.setDate(d.getDate() - 1);
   d.setHours(h, m - minus, 0, 0);
   return d;
 };
@@ -367,7 +382,7 @@ function Editor({ type, item, db, save, close }) {
         ? {
             target: 1,
             unit: "times",
-            start: dateKey(),
+            start: dayOf(),
             week: [0, 1, 2, 3, 4, 5, 6],
           }
         : {}),
@@ -581,6 +596,34 @@ function Editor({ type, item, db, save, close }) {
           />
         </label>
       )}
+      {type === "stacks" && (
+        <>
+          <label>Days · every day unless you pick some</label>
+          <div className="choices">
+            {days.map((d, i) => (
+              <button
+                className="chip"
+                type="button"
+                key={i}
+                aria-pressed={!x.week || x.week.includes(i)}
+                onClick={() => {
+                  const next = toggle(x.week || [0, 1, 2, 3, 4, 5, 6], i);
+                  // All seven is every day; at least one day stays on.
+                  if (next.length)
+                    change({
+                      week:
+                        next.length === 7
+                          ? undefined
+                          : next.sort((a, b) => a - b),
+                    });
+                }}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {type === "commitments" && db.points.some(active) && (
         <>
           <label>Feeds a measure · optional</label>
@@ -593,13 +636,7 @@ function Editor({ type, item, db, save, close }) {
                   type="button"
                   key={m.id}
                   aria-pressed={on}
-                  onClick={() =>
-                    // Feeding a measure brings its tenets along.
-                    change({
-                      feeds: toggle(x.feeds || [], m.id),
-                      tags: on ? x.tags : [...new Set([...x.tags, ...m.tags])],
-                    })
-                  }
+                  onClick={() => change({ feeds: toggle(x.feeds || [], m.id) })}
                 >
                   {m.name}
                 </button>
@@ -608,7 +645,19 @@ function Editor({ type, item, db, save, close }) {
           </div>
         </>
       )}
-      {tags && (
+      {/* A commitment that feeds measures takes their tenets. */}
+      {type === "commitments" && feedsOf(db, x).length > 0 && (
+        <>
+          <label>Tenets · from its measures</label>
+          <p className="hint">
+            {getTags(
+              db,
+              syncTenets({ ...db, commitments: [x] }).commitments[0],
+            ) || "Its measures aren't linked to a tenet yet."}
+          </p>
+        </>
+      )}
+      {tags && !(type === "commitments" && feedsOf(db, x).length > 0) && (
         <>
           <label>Linked tenets · select any</label>
           <div className="choices">
@@ -743,9 +792,7 @@ function Library({ db, update, edit, type, setType }) {
               onClick={() =>
                 update(
                   type,
-                  items.map((y) =>
-                    y === x ? { ...x, archived: dateKey() } : y,
-                  ),
+                  items.map((y) => (y === x ? { ...x, archived: dayOf() } : y)),
                 )
               }
             >
@@ -788,7 +835,9 @@ function planItems(db, day, record) {
   for (const c of db.commitments) {
     if (!(due(c, day) || record.actual?.[c.id] != null)) continue;
     const done = isDone(c, record.actual?.[c.id]);
-    if (c.perWeek && weekCount(db, c, day) >= c.perWeek && !done) continue;
+    // "3× a week" is open every day but only done on some: its time is
+    // planned on the days you do it, not every day until the week is met.
+    if (c.perWeek && !done) continue;
     const m = c.minutes || 0;
     if (!m) continue;
     if (!several(c))
@@ -804,6 +853,7 @@ function planItems(db, day, record) {
     }
   }
   for (const st of db.stacks) {
+    if (!stackDue(st, day) && !stackDone(db, record, st)) continue;
     const m = stackMinutes(st);
     if (m)
       items.push({
@@ -853,14 +903,16 @@ function Today({
     ),
     ratings = record.ratings || {},
     rated = measures.filter((x) => score(ratings[x.id])).length;
+  // A commitment that is a habit in one of today's stacks is ticked there.
   const commitments = db.commitments.filter(
-    (c) => due(c, day) || record.actual?.[c.id] != null,
+    (c) =>
+      (due(c, day) || record.actual?.[c.id] != null) && !inStack(db, c, day),
   );
   // Planned time: what's due today, and what of it is still open.
   const plan = planItems(db, day, record).map((x) => [x.total, x.left]),
     planned = plan.reduce((t, [m]) => t + m, 0),
     left = plan.reduce((t, [, l]) => t + l, 0),
-    ends = day === dateKey() && db.dayEnds ? clockAt(db.dayEnds) : null,
+    ends = day === dayOf() && db.dayEnds ? clockAt(db.dayEnds) : null,
     startBy = ends && left ? clockAt(db.dayEnds, left) : null,
     late = startBy && new Date() > startBy;
   function put(field, id, v) {
@@ -934,10 +986,13 @@ function Today({
                 return !settled(c.id, done || met);
               }),
               trayC = commitments.filter((c) => !openC.includes(c)),
-              openS = db.stacks.filter(
+              dueS = db.stacks.filter(
+                (st) => stackDue(st, day) || stackDone(db, record, st),
+              ),
+              openS = dueS.filter(
                 (st) => !settled(st.id, stackDone(db, record, st)),
               ),
-              trayS = db.stacks.filter((st) => !openS.includes(st));
+              trayS = dueS.filter((st) => !openS.includes(st));
             const commitRow = (c, tray) => {
               const { done, count, met } = cState(c),
                 sessions = record.actual?.[c.id] || 0;
@@ -1041,18 +1096,56 @@ function Today({
                 >
                   <div>
                     <h3>{st.name}</h3>
-                    <small className="steps">
-                      {st.steps.length
-                        ? st.steps.map((x, i) => (
-                            <span key={x.id} style={{ "--i": i }}>
-                              {stepOf(db, x).name}
-                            </span>
-                          ))
-                        : st.detail}
-                      {stackMinutes(st, db) > 0 && (
-                        <em> · ~{fmtMin(stackMinutes(st, db))}</em>
-                      )}
-                    </small>
+                    {st.steps.length > 0 && !tray ? (
+                      // Each habit ticks on its own; a commitment in the
+                      // stack moves with it.
+                      <div className="habits">
+                        {st.steps.map((x, i) => {
+                          const on = stepDone(db, record, x),
+                            name = stepOf(db, x).name;
+                          return (
+                            <button
+                              key={x.id}
+                              className="habit"
+                              style={{ "--i": i }}
+                              aria-pressed={on}
+                              aria-label={(on ? "Undo " : "Done: ") + name}
+                              onClick={() => {
+                                mark("step", x.id, !on, st.id);
+                                // The last habit finishes the stack: flash it.
+                                if (
+                                  !on &&
+                                  st.steps.every(
+                                    (y) => y === x || stepDone(db, record, y),
+                                  )
+                                )
+                                  celebrate(st.id, true);
+                                else if (!on) buzz();
+                              }}
+                            >
+                              {on ? "✓ " : ""}
+                              {name}
+                            </button>
+                          );
+                        })}
+                        {stackMinutes(st, db) > 0 && (
+                          <em>~{fmtMin(stackMinutes(st, db))}</em>
+                        )}
+                      </div>
+                    ) : (
+                      <small className="steps">
+                        {st.steps.length
+                          ? st.steps.map((x, i) => (
+                              <span key={x.id} style={{ "--i": i }}>
+                                {stepOf(db, x).name}
+                              </span>
+                            ))
+                          : st.detail}
+                        {stackMinutes(st, db) > 0 && (
+                          <em> · ~{fmtMin(stackMinutes(st, db))}</em>
+                        )}
+                      </small>
+                    )}
                   </div>
                   <button
                     className={
@@ -1373,13 +1466,15 @@ function Dial({ db, record, day, update }) {
       return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r} ${r} 0 ${len > 720 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
     };
   const nowM = now.getHours() * 60 + now.getMinutes(),
-    isToday = day === dateKey(),
-    stacks = db.stacks.map((st, i) => ({
-      st,
-      color: ["var(--c1)", "var(--c2)", "var(--c3)"][i % 3],
-      len: stackMinutes(st, db) || 10,
-      done: stackDone(db, record, st),
-    })),
+    isToday = day === dayOf(),
+    stacks = db.stacks
+      .filter((st) => stackDue(st, day) || stackDone(db, record, st))
+      .map((st, i) => ({
+        st,
+        color: ["var(--c1)", "var(--c2)", "var(--c3)"][i % 3],
+        len: stackMinutes(st, db) || 10,
+        done: stackDone(db, record, st),
+      })),
     timed = stacks.filter((x) => x.st.at),
     // Untimed planned time still open: commitments and untimed stacks.
     floating = planItems(db, day, record)
@@ -1782,7 +1877,7 @@ function Stacks({ db, edit, update, record, mark, modal, day }) {
             {editing ? (
               <div className="row stack-actions">
                 <button className="ghost" onClick={() => edit("stacks", stack)}>
-                  Rename
+                  Name, time & days
                 </button>
                 <button
                   className="danger"
@@ -1902,6 +1997,7 @@ const Analysis = React.memo(function Analysis({ db, day }) {
     early = all.length > 0 && all.length < 7,
     spanned = weeks.length - shown,
     kept = keeping(db, weeks, day, {
+      stackDue,
       scheduled,
       live: liveOn,
       isDone,
@@ -1912,9 +2008,58 @@ const Analysis = React.memo(function Analysis({ db, day }) {
     help = helps(
       db,
       dates.filter((d) => d < day || db.days[d]?.ratings),
-      { due, isDone },
+      { due, isDone, weekStart, shift },
     ),
     mood = moods(db, dates, notesOf),
+    // How much of a tenet's commitments you kept: the average keep rate of
+    // the commitments linked to it, beside how it felt (its ratings).
+    keptOf = (t) => {
+      const rates = kept
+        .filter(
+          (k) =>
+            k.rate != null &&
+            db.commitments.some((c) => c.id === k.id && c.tags.includes(t.id)),
+        )
+        .map((k) => k.rate);
+      return rates.length ? avg(rates) : null;
+    },
+    // Each measure on its own: a bar per day (per week past a month), its
+    // average against the period before, and what lifts it.
+    daily = dates.length <= 31,
+    measureRows = db.points
+      .filter(active)
+      .map((p) => {
+        const now = ratingsOf([p], dates),
+          was = ratingsOf([p], prior),
+          m = avg(now),
+          counts = [1, 2, 3, 4, 5].map(
+            (v) => now.filter((x) => x === v).length,
+          );
+        return {
+          p,
+          n: now.length,
+          mean: m,
+          delta: now.length >= 3 && was.length >= 3 ? m - avg(was) : null,
+          mostly:
+            now.length >= 3 ? counts.indexOf(Math.max(...counts)) + 1 : null,
+          color: colorOf(
+            db,
+            p.tags.find((t) => tenets.some((x) => x.id === t)) ?? UNLINKED,
+          ),
+          values: daily
+            ? dates.map((d) => {
+                const v = db.days[d]?.ratings?.[p.id];
+                return score(v) ? v : null;
+              })
+            : weeks.map((w) => avg(ratingsOf([p], w))),
+          lifts: help.ready.filter((h) => h.m.id === p.id && h.diff >= 0.2),
+        };
+      })
+      .filter((x) => x.n > 0),
+    // Start the ribbons at the first day (or week) any measure was rated.
+    ribbonFrom = Math.min(
+      ...measureRows.map((x) => x.values.findIndex((v) => v != null)),
+    ),
     motion = db.motion,
     keptFrom = Math.min(
       ...kept.map((k) => {
@@ -2090,6 +2235,11 @@ const Analysis = React.memo(function Analysis({ db, day }) {
                   <b>
                     <Count value={t.mean} on={motion} />
                   </b>
+                  {keptOf(t) != null && (
+                    <small className="tile-kept">
+                      kept <em>{Math.round(keptOf(t) * 100)}%</em>
+                    </small>
+                  )}
                   {spanned > 1 && t.n > 0 ? (
                     <Pulse
                       values={t.values.slice(shown)}
@@ -2109,6 +2259,61 @@ const Analysis = React.memo(function Analysis({ db, day }) {
               );
             })}
           </div>
+        </div>
+      )}
+      {measureRows.length > 0 && (
+        <div className="measures" key={"q" + period}>
+          <div className="row readout-head">
+            <h2>Measures</h2>
+            <small>
+              {daily ? "by day" : "by week"} · {label}
+            </small>
+          </div>
+          {measureRows.map((x, i) => (
+            <div
+              className="mrow"
+              key={x.p.id}
+              style={{ "--tc": x.color, "--n": i }}
+            >
+              <div className="mrow-top">
+                <span>{x.p.name}</span>
+                {x.delta != null && Math.abs(x.delta) >= 0.05 && (
+                  <small className={x.delta > 0 ? "up" : "down"}>
+                    {x.delta > 0 ? "▲ +" : "▼ "}
+                    {x.delta.toFixed(1)}
+                  </small>
+                )}
+                <b>
+                  <Count value={x.mean} on={motion} />
+                </b>
+              </div>
+              <div
+                className="ribbon"
+                role="img"
+                style={{ "--mean": (x.mean - 1) / 4 }}
+                aria-label={`${x.p.name}: average ${x.mean.toFixed(1)} from ${plural(x.n, "rating")}`}
+              >
+                {x.values.slice(ribbonFrom).map((v, j) => (
+                  <i
+                    key={j}
+                    data-gap={v == null || undefined}
+                    style={{ "--h": v == null ? 0 : (v - 1) / 4, "--j": j }}
+                  />
+                ))}
+                <u aria-hidden="true" />
+              </div>
+              <p>
+                {x.mostly != null && <>mostly {x.mostly} · </>}
+                {plural(x.n, "rating")}
+                {x.lifts.map((h) => (
+                  <em key={h.c.id}>
+                    {" "}
+                    · {h.c.name} +{h.diff.toFixed(1)}
+                  </em>
+                ))}
+              </p>
+            </div>
+          ))}
         </div>
       )}
       {mood.good + mood.bad > 0 && (
@@ -2224,7 +2429,7 @@ function DoneLog({ db }) {
               <small>
                 {e.kind}
                 {e.via === "widget" ? " · widget" : ""}
-                {e.day !== dateKey(new Date(e.at)) ? " · for " + e.day : ""}
+                {e.day !== dayOf(new Date(e.at)) ? " · for " + e.day : ""}
               </small>
             </li>
           ))}
@@ -2386,7 +2591,7 @@ function App() {
     [page, nav] = useState("Today"),
     [type, setType] = useState("tenets"),
     [selected, select] = useState(""),
-    [today, clock] = useState(dateKey),
+    [today, clock] = useState(() => dayOf()),
     [dialog, modal] = useState(null),
     [err, warn] = useState(false),
     [randomHue, setRandomHue] = useState(() => pickIndex()),
@@ -2395,6 +2600,17 @@ function App() {
   // follows from a background render that yields to the browser, so the
   // title's glitch starts right away instead of after the new page is built.
   const view = useDeferredValue(page);
+  // Once the app has settled, build the other main pages while the phone
+  // is idle. It is a background render: a tap interrupts it.
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    const later = window.requestIdleCallback || ((f) => setTimeout(f, 200)),
+      id = setTimeout(
+        () => later(() => startTransition(() => setWarm(true))),
+        1500,
+      );
+    return () => clearTimeout(id);
+  }, []);
   // On Random, drift to a new gradient every 40 seconds while the app is open.
   const drifting = (db?.palette ?? RANDOM) === RANDOM && !!db?.motion;
   useLivePalette(resolve(db?.palette ?? RANDOM, randomHue)[1], !!db?.motion);
@@ -2407,7 +2623,7 @@ function App() {
   }, [drifting]);
   useEffect(() => {
     const tick = () => {
-      if (!document.hidden) clock(dateKey());
+      if (!document.hidden) clock(dayOf());
     };
     const id = setInterval(tick, 15000);
     document.addEventListener("visibilitychange", tick);
@@ -2476,7 +2692,12 @@ function App() {
     );
   const day = selected || today,
     record = db.days[day] || {};
-  const update = (k, v) => set((prev) => ({ ...prev, [k]: v }));
+  // Measures and commitments keep commitment tenets in step (syncTenets).
+  const update = (k, v) =>
+    set((prev) => {
+      const next = { ...prev, [k]: v };
+      return k === "points" || k === "commitments" ? syncTenets(next) : next;
+    });
   const patch = (v) => set((prev) => manual(prev, day, v));
   // A Done / Undo tap: commitments, linked habits and stacks move together,
   // and every item that flipped goes in the log.
@@ -2740,13 +2961,13 @@ function App() {
             }}
           />
         </Keep>
-        <Keep on={view === "Library"}>
+        <Keep on={view === "Library"} warm={warm}>
           <Library {...{ db, update, edit, type, setType }} />
         </Keep>
-        <Keep on={view === "Stacks"}>
+        <Keep on={view === "Stacks"} warm={warm}>
           <Stacks {...{ db, edit, update, record, mark, modal, day }} />
         </Keep>
-        <Keep on={view === "Analysis"}>
+        <Keep on={view === "Analysis"} warm={warm}>
           <Analysis db={db} day={day} />
         </Keep>
         <Keep on={view === "Settings"}>
