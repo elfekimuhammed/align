@@ -20,10 +20,19 @@ import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./style.css";
 import Field from "./Field";
-import { colorOf, UNLINKED } from "./colors";
+import { colorOf, UNLINKED, SERIES } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
 import { Meter, Pulse, Count, focus, trend } from "./Signals";
-import { breakdown, segments, keeping, helps, moods } from "./breakdown";
+import {
+  breakdown,
+  segments,
+  keeping,
+  helps,
+  moods,
+  trends,
+  punch,
+} from "./breakdown";
+import { TrendChart, Columns, Punch } from "./Trend";
 import { widgetState, applyWidget } from "./widget";
 import { PALETTES, RANDOM, pickIndex, resolve } from "./palette";
 import {
@@ -2022,50 +2031,26 @@ const Analysis = React.memo(function Analysis({ db, day }) {
         .map((k) => k.rate);
       return rates.length ? avg(rates) : null;
     },
-    // Each measure on its own: a bar per day (per week past a month), its
-    // average against the period before, and what lifts it.
-    daily = dates.length <= 31,
-    measureRows = db.points
-      .filter(active)
-      .map((p) => {
-        const now = ratingsOf([p], dates),
-          was = ratingsOf([p], prior),
-          m = avg(now),
-          counts = [1, 2, 3, 4, 5].map(
-            (v) => now.filter((x) => x === v).length,
-          );
-        return {
-          p,
-          n: now.length,
-          mean: m,
-          delta: now.length >= 3 && was.length >= 3 ? m - avg(was) : null,
-          mostly:
-            now.length >= 3 ? counts.indexOf(Math.max(...counts)) + 1 : null,
-          color: colorOf(
-            db,
-            p.tags.find((t) => tenets.some((x) => x.id === t)) ?? UNLINKED,
-          ),
-          values: daily
-            ? dates.map((d) => {
-                const v = db.days[d]?.ratings?.[p.id];
-                return score(v) ? v : null;
-              })
-            : weeks.map((w) => avg(ratingsOf([p], w))),
-          lifts: help.ready.filter((h) => h.m.id === p.id && h.diff >= 0.2),
-        };
-      })
-      .filter((x) => x.n > 0),
-    // Start the ribbons at the first day (or week) any measure was rated.
-    ribbonFrom = Math.min(
-      ...measureRows.map((x) => x.values.findIndex((v) => v != null)),
+    // Measures as trend lines, each in its own colour, in a fixed order.
+    measureList = db.points.filter(active),
+    lineColor = Object.fromEntries(
+      measureList.map((p, i) => [p.id, SERIES[i % SERIES.length]]),
     ),
-    motion = db.motion,
-    keptFrom = Math.min(
-      ...kept.map((k) => {
-        const i = k.cells.findIndex(Boolean);
-        return i < 0 ? Infinity : i;
-      }),
-    );
+    lines = trends(db, dates, measureList),
+    // Commitments and stacks as a punch card of the period's last 5 weeks.
+    card = punch(db, dates, day, { due, isDone, stackDue, stackDone }),
+    keptBy = Object.fromEntries(kept.map((k) => [k.id, k])),
+    punchRows = card.rows.map((r) => {
+      const c = db.commitments.find((x) => x.id === r.id),
+        t = c && db.tenets.find((x) => !x.archived && c.tags.includes(x.id));
+      return {
+        ...r,
+        name: c?.name ?? db.stacks.find((x) => x.id === r.id)?.name,
+        color: t ? colorOf(db, t.id) : "var(--c1)",
+        rate: keptBy[r.id]?.rate ?? null,
+      };
+    }),
+    motion = db.motion;
   return (
     <>
       <div className="choices seg periods">
@@ -2210,109 +2195,39 @@ const Analysis = React.memo(function Analysis({ db, day }) {
         <div className="signals" key={"s" + period}>
           <div className="row readout-head">
             <h2>Tenets</h2>
-            <small>
-              {spanned > 1 ? plural(spanned, "week") + " · weekly bars" : label}
-            </small>
+            <small>column = felt · line = kept</small>
           </div>
-          <div className="tiles">
-            {tenets.map((t, k) => {
+          <Columns
+            Count={Count}
+            motion={motion}
+            tenets={tenets.map((t) => {
               const tr = trend(t.values);
-              return (
-                <div
-                  className="tile"
-                  key={t.id}
-                  style={{ "--tc": t.color, "--i": k }}
-                >
-                  <div className="tile-top">
-                    <span>{t.name}</span>
-                    {tr && Math.abs(tr.change) >= 0.05 && (
-                      <small className={tr.change > 0 ? "up" : "down"}>
-                        {tr.change > 0 ? "▲" : "▼"}
-                      </small>
-                    )}
-                  </div>
-                  <b>
-                    <Count value={t.mean} on={motion} />
-                  </b>
-                  {keptOf(t) != null && (
-                    <small className="tile-kept">
-                      kept <em>{Math.round(keptOf(t) * 100)}%</em>
-                    </small>
-                  )}
-                  {spanned > 1 && t.n > 0 ? (
-                    <Pulse
-                      values={t.values.slice(shown)}
-                      lo={lo}
-                      hi={hi}
-                      color={t.color}
-                      label={`${t.name} weekly: ${t.values.map((v) => (v == null ? "none" : v.toFixed(1))).join(", ")}`}
-                    />
-                  ) : (
-                    <Meter
-                      value={t.mean}
-                      color={t.color}
-                      label={`${t.name} ${t.mean == null ? "no ratings" : t.mean.toFixed(2)}`}
-                    />
-                  )}
-                </div>
-              );
+              return {
+                ...t,
+                kept: keptOf(t),
+                arrow:
+                  tr && Math.abs(tr.change) >= 0.05
+                    ? tr.change > 0
+                      ? "up"
+                      : "down"
+                    : null,
+              };
             })}
-          </div>
+          />
         </div>
       )}
-      {measureRows.length > 0 && (
+      {lines.lines.length > 0 && (
         <div className="measures" key={"q" + period}>
           <div className="row readout-head">
             <h2>Measures</h2>
-            <small>
-              {daily ? "by day" : "by week"} · {label}
-            </small>
+            <small>trend · {label}</small>
           </div>
-          {measureRows.map((x, i) => (
-            <div
-              className="mrow"
-              key={x.p.id}
-              style={{ "--tc": x.color, "--n": i }}
-            >
-              <div className="mrow-top">
-                <span>{x.p.name}</span>
-                {x.delta != null && Math.abs(x.delta) >= 0.05 && (
-                  <small className={x.delta > 0 ? "up" : "down"}>
-                    {x.delta > 0 ? "▲ +" : "▼ "}
-                    {x.delta.toFixed(1)}
-                  </small>
-                )}
-                <b>
-                  <Count value={x.mean} on={motion} />
-                </b>
-              </div>
-              <div
-                className="ribbon"
-                role="img"
-                style={{ "--mean": (x.mean - 1) / 4 }}
-                aria-label={`${x.p.name}: average ${x.mean.toFixed(1)} from ${plural(x.n, "rating")}`}
-              >
-                {x.values.slice(ribbonFrom).map((v, j) => (
-                  <i
-                    key={j}
-                    data-gap={v == null || undefined}
-                    style={{ "--h": v == null ? 0 : (v - 1) / 4, "--j": j }}
-                  />
-                ))}
-                <u aria-hidden="true" />
-              </div>
-              <p>
-                {x.mostly != null && <>mostly {x.mostly} · </>}
-                {plural(x.n, "rating")}
-                {x.lifts.map((h) => (
-                  <em key={h.c.id}>
-                    {" "}
-                    · {h.c.name} +{h.diff.toFixed(1)}
-                  </em>
-                ))}
-              </p>
-            </div>
-          ))}
+          <TrendChart
+            data={lines}
+            colors={lineColor}
+            fmt={fmtShort}
+            label={`Measures over ${label}: ${lines.lines.map((l) => l.name).join(", ")}`}
+          />
         </div>
       )}
       {mood.good + mood.bad > 0 && (
@@ -2345,46 +2260,13 @@ const Analysis = React.memo(function Analysis({ db, day }) {
           )}
         </div>
       )}
-      {kept.length > 0 && (
+      {punchRows.length > 0 && (
         <div className="kept" key={"k" + period}>
           <div className="row readout-head">
             <h2>Commitments & stacks</h2>
             <small>kept · {label}</small>
           </div>
-          {kept.map((k, i) => (
-            <div
-              className="kept-row"
-              key={k.id}
-              style={{ "--tc": k.color || "var(--c1)", "--n": i }}
-            >
-              <div className="kept-top">
-                <span>{k.name}</span>
-                <small>{k.kind}</small>
-                <b>
-                  {k.rate == null ? (
-                    "—"
-                  ) : (
-                    <>
-                      <Count value={k.rate * 100} digits={0} on={motion} />%
-                    </>
-                  )}
-                </b>
-              </div>
-              <div className="cells" aria-hidden="true">
-                {k.cells
-                  .slice(keptFrom === Infinity ? 0 : keptFrom)
-                  .map((c, j) => (
-                    <i
-                      key={j}
-                      data-now={c?.now || undefined}
-                      data-none={c == null || undefined}
-                      style={{ "--v": c?.v ?? 0, "--j": j }}
-                    />
-                  ))}
-              </div>
-              <p>{k.text}</p>
-            </div>
-          ))}
+          <Punch rows={punchRows} days={card.days} fmt={fmtShort} />
         </div>
       )}
       <SignalAnalysis

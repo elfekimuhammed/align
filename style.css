@@ -4186,121 +4186,6 @@ form .hint {
   display: none;
 }
 
-/* ---------- analysis: measures ---------- */
-/* One row per measure: name, change, average, then a ribbon of bars (one
-   per day, or per week past a month) with a hairline at the average. */
-.measures {
-  margin-bottom: 18px;
-}
-.mrow {
-  position: relative;
-  margin-top: 8px;
-  padding: 10px 14px 10px 16px;
-  border: 1px solid var(--edge);
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--tc) 10%, transparent),
-      transparent 55%
-    ),
-    #0a0f18;
-  animation: enter 0.4s min(150ms, calc(var(--n) * 24ms)) both;
-}
-.mrow::before {
-  content: "";
-  position: absolute;
-  inset: -1px auto -1px -1px;
-  width: 3px;
-  background: var(--tc);
-}
-.mrow-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 10px;
-  align-items: baseline;
-  font: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.mrow-top > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink);
-}
-.mrow-top small {
-  font-size: 10px;
-}
-.mrow-top .up {
-  color: var(--good);
-}
-.mrow-top .down {
-  color: var(--bad);
-}
-.mrow-top b {
-  font:
-    700 22px/1 "Space Grotesk Variable",
-    sans-serif;
-  letter-spacing: -0.03em;
-  color: var(--tc);
-  min-width: 2.2em;
-  text-align: right;
-}
-.mrow-top b .counter {
-  font: inherit;
-}
-.ribbon {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-  height: 30px;
-  margin-top: 8px;
-}
-.ribbon i {
-  flex: 1;
-  min-width: 2px;
-  height: calc(18% + var(--h) * 82%);
-  background: color-mix(in srgb, var(--tc) calc(35% + var(--h) * 65%), #0e1420);
-  transform-origin: bottom;
-  animation: rise 0.45s min(260ms, calc(var(--j) * 8ms))
-    cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.ribbon i[data-gap] {
-  height: 2px;
-  background: #1a2232;
-}
-/* the period's average, as a hairline across the bars */
-.ribbon u {
-  position: absolute;
-  inset: auto 0 calc(18% + var(--mean) * 82%) 0;
-  height: 0;
-  border-top: 1px dashed color-mix(in srgb, var(--ink) 55%, transparent);
-  pointer-events: none;
-}
-@keyframes rise {
-  from {
-    transform: scaleY(0);
-  }
-}
-.mrow p {
-  margin: 6px 0 0;
-  font: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--mut);
-}
-.mrow p em {
-  font-style: normal;
-  color: var(--good);
-}
-.still .mrow,
-.still .ribbon i {
-  animation: none;
-}
-
 /* ---------- Today: habits inside a stack tick one by one ---------- */
 .habits {
   display: flex;
@@ -4347,4 +4232,234 @@ form .hint {
 .tile-kept em {
   font-style: normal;
   color: var(--tc);
+}
+
+/* ---------- analysis B: columns, trend lines, punch card ---------- */
+/* Tenets: a column of light per tenet, filled to how it felt, fading
+   down into the page; the thin line beneath is how much was kept. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-top: 6px;
+}
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.column > b {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font:
+    700 20px/1 "Space Grotesk Variable",
+    sans-serif;
+  letter-spacing: -0.03em;
+  color: var(--tc);
+  margin-bottom: 6px;
+}
+.column > b .counter {
+  font: inherit;
+}
+.column > b small {
+  font-size: 10px;
+}
+.column > b .up {
+  color: var(--good);
+}
+.column > b .down {
+  color: var(--bad);
+}
+.shaft {
+  position: relative;
+  height: 130px;
+}
+.shaft i {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: calc(8% + var(--h) * 92%);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tc) 62%, transparent),
+    color-mix(in srgb, var(--tc) 4%, transparent)
+  );
+  border-top: 2px solid var(--tc);
+  box-shadow: 0 -6px 18px -6px var(--tc);
+  transform-origin: bottom;
+  animation: col-rise 0.7s calc(var(--i) * 90ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.kept-line {
+  height: 3px;
+  margin-top: 6px;
+  background: #1a2232;
+}
+.kept-line i {
+  display: block;
+  height: 100%;
+  background: var(--tc);
+  opacity: 0.8;
+}
+.column > span {
+  margin-top: 8px;
+  font: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mut);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes col-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Measures: one smoothed line each, legend underneath. */
+.trend {
+  margin: 4px 0 0;
+}
+.trend svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.trend-grid {
+  stroke: #1a2232;
+  stroke-width: 1;
+}
+.trend-tick {
+  font: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  fill: #56627a;
+}
+.trend-line {
+  transition: opacity 0.25s;
+}
+.trend-line.dim {
+  opacity: 0.16;
+}
+.trend-line .glow {
+  fill: none;
+  stroke: var(--lc);
+  stroke-width: 7;
+  opacity: 0.16;
+  stroke-linecap: round;
+}
+.trend-line .stroke {
+  fill: none;
+  stroke: var(--lc);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: line-draw 1.1s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+.trend-line circle {
+  fill: var(--lc);
+}
+@keyframes line-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--edge);
+  background: #0a0f18;
+  color: var(--ink);
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.legend-item i {
+  width: 14px;
+  height: 2px;
+  background: var(--lc);
+  box-shadow: 0 0 6px var(--lc);
+}
+.legend-item[aria-pressed="true"] {
+  border-color: var(--lc);
+}
+
+/* Commitments & stacks: a punch card, a cell per day. */
+.punch-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 38px;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+  animation: enter 0.4s min(150ms, calc(var(--k) * 30ms)) both;
+}
+.punch-name {
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.punch-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  gap: 2px;
+  height: 14px;
+}
+.punch-cells i {
+  background: #141c2a;
+}
+.punch-cells i[data-s="done"] {
+  background: var(--tc);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--tc) 60%, transparent);
+}
+.punch-cells i[data-s="rest"] {
+  background: none;
+  border-bottom: 1px solid #1a2232;
+}
+.punch-cells i[data-s="open"] {
+  background: none;
+  outline: 1px dashed color-mix(in srgb, var(--tc) 70%, transparent);
+  outline-offset: -1px;
+}
+.punch-row b {
+  text-align: right;
+  font:
+    700 13px "Space Grotesk Variable",
+    sans-serif;
+  color: var(--tc);
+}
+.punch-axis {
+  display: flex;
+  justify-content: space-between;
+  margin: 6px 48px 0 88px;
+  font: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  color: #56627a;
+}
+.still .shaft i,
+.still .trend-line .stroke,
+.still .punch-row {
+  animation: none;
 }
