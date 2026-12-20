@@ -7,7 +7,7 @@ import {
   DailySignals,
   SignalAnalysis,
 } from "./Tracking";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useDeferredValue } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/space-grotesk/index.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
@@ -169,7 +169,7 @@ function Glitch({ children, motion: on }) {
       {/* The torn copies exist only while a glitch plays. */}
       {motion &&
         phase !== "idle" &&
-        [0, 1, 2].map((i) => (
+        [0, 1, 2, 3, 4].map((i) => (
           <span key={i} className={"g-slice g" + i} aria-hidden="true">
             {children}
           </span>
@@ -2371,6 +2371,10 @@ function App() {
     [err, warn] = useState(false),
     [randomHue, setRandomHue] = useState(() => pickIndex()),
     [affirming, setAffirming] = useState(false);
+  // The header, tab bar and title switch at once on a tap; the page body
+  // follows from a background render that yields to the browser, so the
+  // title's glitch starts right away instead of after the new page is built.
+  const view = useDeferredValue(page);
   // On Random, drift to a new gradient every 40 seconds while the app is open.
   const drifting = (db?.palette ?? RANDOM) === RANDOM && !!db?.motion;
   useLivePalette(resolve(db?.palette ?? RANDOM, randomHue)[1], !!db?.motion);
@@ -2580,7 +2584,7 @@ function App() {
           <span>Hue: {hue[0]}</span>
         </div>
       </div>
-      <main className="wrap">
+      <main className="wrap" data-stale={view !== page || undefined}>
         {err && (
           <p role="alert">
             Storage full. Export a backup now. Changes may be lost.
@@ -2676,13 +2680,13 @@ function App() {
             })()}
           </div>
         </div>
-        {["Library", "Automations"].includes(page) && (
-          <Shelf {...{ page, type, setType, go }} />
+        {["Library", "Automations"].includes(view) && (
+          <Shelf {...{ page: view, type, setType, go }} />
         )}
-        {page === "Automations" && (
+        {view === "Automations" && (
           <Automations {...{ db, set, status, day: today, go, modal }} />
         )}
-        {page === "Today" && day === today && pending > 0 && (
+        {view === "Today" && day === today && pending > 0 && (
           <section className="row">
             <h3>{pending} awaiting approval</h3>
             <button onClick={() => go("Automations")}>
@@ -2690,7 +2694,7 @@ function App() {
             </button>
           </section>
         )}
-        {page === "Today" && (
+        {view === "Today" && (
           <Today
             key={day}
             {...{
@@ -2711,14 +2715,14 @@ function App() {
             }}
           />
         )}
-        {page === "Library" && (
+        {view === "Library" && (
           <Library {...{ db, update, edit, type, setType }} />
         )}
-        {page === "Stacks" && (
+        {view === "Stacks" && (
           <Stacks {...{ db, edit, update, record, mark, modal, day }} />
         )}
-        {page === "Analysis" && <Analysis db={db} day={day} />}
-        {page === "Settings" && (
+        {view === "Analysis" && <Analysis db={db} day={day} />}
+        {view === "Settings" && (
           <Settings
             status={status}
             db={db}
