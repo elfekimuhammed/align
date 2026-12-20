@@ -7,7 +7,13 @@ import {
   DailySignals,
   SignalAnalysis,
 } from "./Tracking";
-import React, { useState, useEffect, useRef, useDeferredValue } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef,
+  useDeferredValue,
+  startTransition,
+} from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/space-grotesk/index.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
@@ -142,9 +148,11 @@ function useLivePalette(colors, motion) {
 // Visited pages stay mounted but hidden: switching back replays the built
 // page instead of rebuilding it, and display:none keeps hidden pages out of
 // style and layout work while the colours drift.
-function Keep({ on, children }) {
+// With warm, a page not yet visited is built ahead, hidden, so even the
+// first tap on it only shows what is already there.
+function Keep({ on, warm, children }) {
   const last = useRef(null);
-  if (on) last.current = children;
+  if (on || (warm && last.current === null)) last.current = children;
   if (last.current === null) return null;
   return (
     <div className="keep" hidden={!on}>
@@ -1915,6 +1923,43 @@ const Analysis = React.memo(function Analysis({ db, day }) {
       { due, isDone },
     ),
     mood = moods(db, dates, notesOf),
+    // Each measure on its own: a bar per day (per week past a month), its
+    // average against the period before, and what lifts it.
+    daily = dates.length <= 31,
+    measureRows = db.points
+      .filter(active)
+      .map((p) => {
+        const now = ratingsOf([p], dates),
+          was = ratingsOf([p], prior),
+          m = avg(now),
+          counts = [1, 2, 3, 4, 5].map(
+            (v) => now.filter((x) => x === v).length,
+          );
+        return {
+          p,
+          n: now.length,
+          mean: m,
+          delta: now.length >= 3 && was.length >= 3 ? m - avg(was) : null,
+          mostly:
+            now.length >= 3 ? counts.indexOf(Math.max(...counts)) + 1 : null,
+          color: colorOf(
+            db,
+            p.tags.find((t) => tenets.some((x) => x.id === t)) ?? UNLINKED,
+          ),
+          values: daily
+            ? dates.map((d) => {
+                const v = db.days[d]?.ratings?.[p.id];
+                return score(v) ? v : null;
+              })
+            : weeks.map((w) => avg(ratingsOf([p], w))),
+          lifts: help.ready.filter((h) => h.m.id === p.id && h.diff >= 0.2),
+        };
+      })
+      .filter((x) => x.n > 0),
+    // Start the ribbons at the first day (or week) any measure was rated.
+    ribbonFrom = Math.min(
+      ...measureRows.map((x) => x.values.findIndex((v) => v != null)),
+    ),
     motion = db.motion,
     keptFrom = Math.min(
       ...kept.map((k) => {
@@ -2109,6 +2154,61 @@ const Analysis = React.memo(function Analysis({ db, day }) {
               );
             })}
           </div>
+        </div>
+      )}
+      {measureRows.length > 0 && (
+        <div className="measures" key={"q" + period}>
+          <div className="row readout-head">
+            <h2>Measures</h2>
+            <small>
+              {daily ? "by day" : "by week"} · {label}
+            </small>
+          </div>
+          {measureRows.map((x, i) => (
+            <div
+              className="mrow"
+              key={x.p.id}
+              style={{ "--tc": x.color, "--n": i }}
+            >
+              <div className="mrow-top">
+                <span>{x.p.name}</span>
+                {x.delta != null && Math.abs(x.delta) >= 0.05 && (
+                  <small className={x.delta > 0 ? "up" : "down"}>
+                    {x.delta > 0 ? "▲ +" : "▼ "}
+                    {x.delta.toFixed(1)}
+                  </small>
+                )}
+                <b>
+                  <Count value={x.mean} on={motion} />
+                </b>
+              </div>
+              <div
+                className="ribbon"
+                role="img"
+                style={{ "--mean": (x.mean - 1) / 4 }}
+                aria-label={`${x.p.name}: average ${x.mean.toFixed(1)} from ${plural(x.n, "rating")}`}
+              >
+                {x.values.slice(ribbonFrom).map((v, j) => (
+                  <i
+                    key={j}
+                    data-gap={v == null || undefined}
+                    style={{ "--h": v == null ? 0 : (v - 1) / 4, "--j": j }}
+                  />
+                ))}
+                <u aria-hidden="true" />
+              </div>
+              <p>
+                {x.mostly != null && <>mostly {x.mostly} · </>}
+                {plural(x.n, "rating")}
+                {x.lifts.map((h) => (
+                  <em key={h.c.id}>
+                    {" "}
+                    · {h.c.name} +{h.diff.toFixed(1)}
+                  </em>
+                ))}
+              </p>
+            </div>
+          ))}
         </div>
       )}
       {mood.good + mood.bad > 0 && (
@@ -2395,6 +2495,17 @@ function App() {
   // follows from a background render that yields to the browser, so the
   // title's glitch starts right away instead of after the new page is built.
   const view = useDeferredValue(page);
+  // Once the app has settled, build the other main pages while the phone
+  // is idle. It is a background render: a tap interrupts it.
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    const later = window.requestIdleCallback || ((f) => setTimeout(f, 200)),
+      id = setTimeout(
+        () => later(() => startTransition(() => setWarm(true))),
+        1500,
+      );
+    return () => clearTimeout(id);
+  }, []);
   // On Random, drift to a new gradient every 40 seconds while the app is open.
   const drifting = (db?.palette ?? RANDOM) === RANDOM && !!db?.motion;
   useLivePalette(resolve(db?.palette ?? RANDOM, randomHue)[1], !!db?.motion);
@@ -2740,13 +2851,13 @@ function App() {
             }}
           />
         </Keep>
-        <Keep on={view === "Library"}>
+        <Keep on={view === "Library"} warm={warm}>
           <Library {...{ db, update, edit, type, setType }} />
         </Keep>
-        <Keep on={view === "Stacks"}>
+        <Keep on={view === "Stacks"} warm={warm}>
           <Stacks {...{ db, edit, update, record, mark, modal, day }} />
         </Keep>
-        <Keep on={view === "Analysis"}>
+        <Keep on={view === "Analysis"} warm={warm}>
           <Analysis db={db} day={day} />
         </Keep>
         <Keep on={view === "Settings"}>

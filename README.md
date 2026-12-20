@@ -42,6 +42,15 @@ Use Node 22.12+ and npm. Run `npm ci`, `npm test` and `npm run build`. Tests and
 
 For Android, install JDK 21, zip, Android SDK platform 35 and build tools 35. Set ANDROID_JAR to the platform android.jar and BUILD_TOOLS to the absolute build tools directory. Run `android/build.sh`. The script builds a single offline HTML asset and packages it with a native WebView shell in dist/ALIGN.apk. Android 8+ with a current Android System WebView is required. Without ALIGN_KEY and ALIGN_KEY_PASS it signs with a throwaway test key in android/test.p12, which never goes into source control.
 
+### Speed
+
+The page thread is kept free for taps and scrolling:
+
+- The flowing dot field behind the title draws in a worker thread (OffscreenCanvas), with each dot's sines precomputed. Browsers without OffscreenCanvas, or where the worker fails, draw it on the page thread. `motion-check.mjs` checks that it animates off the page thread and stops when scrolled away or still.
+- Moving gradients on bars slide a painted layer with `transform`, which the graphics chip runs without repainting. Gradient text drifts once when its page appears, then rests.
+- A palette change is one view transition: one restyle, then a crossfade of two snapshots.
+- Visited pages stay mounted but hidden (`display: none`), and Library, Stacks and Analysis are built ahead in idle time, so a tab switch shows a page that already exists.
+
 ### Release builds
 
 `.github/workflows/android.yml` builds the APK on every push to main, or by hand from the Actions tab. Each merge produces an `ALIGN-apk` artifact, and the newest main build is published to the [latest release](https://github.com/elfekimuhammed/align/releases/download/latest/ALIGN.apk).
