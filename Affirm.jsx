@@ -350,11 +350,51 @@ function Light({ look, on, motion, cls }) {
   return <canvas ref={ref} className={"light " + cls} aria-hidden="true" />;
 }
 
-// How one poster gives way to the next, picked at random each time: an iris
-// opening from the tap, a band of light sweeping across, a zoom through,
-// blinds, or a short glitch.
-const FX = ["iris", "sweep", "zoom", "blinds", "glitch"];
-const FX_MS = 1600;
+// How one poster gives way to the next, picked at random each time and never
+// one of the last few: an iris from the tap, a sweep of light, a zoom
+// through, blinds, a glitch, doors splitting open, a flash, a push, ripples,
+// a radar arm or a twist. Each also draws its own angle, size, direction and
+// pace, so no two moves look alike.
+const FX = [
+  "iris",
+  "sweep",
+  "zoom",
+  "blinds",
+  "glitch",
+  "split",
+  "flash",
+  "push",
+  "ripple",
+  "radar",
+  "twist",
+];
+const FX_MS = 1900;
+const GLOW = { sweep: 1, split: 1, flash: 1, radar: 1 };
+function fxVars(r = Math.random) {
+  const pick = (a) => a[Math.floor(r() * a.length)];
+  const [dx, dy] = pick([
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]),
+    zs = pick([0.55, 1.8]),
+    open = r() < 0.5;
+  return {
+    "--fa": pick([0, 45, 90, 135, 180, 225, 270, 315]) + "deg",
+    "--fs": (5 + r() * 9).toFixed(1) + "vmax",
+    "--ft": (0.85 + r() * 0.35).toFixed(2),
+    "--fh": pick([-140, -90, 60, 120, 170]) + "deg",
+    "--dx": String(dx),
+    "--dy": String(dy),
+    "--rot": ((r() < 0.5 ? -1 : 1) * (8 + r() * 14)).toFixed(1) + "deg",
+    "--zs": String(zs),
+    "--zo": zs < 1 ? "1.9" : "0.6",
+    "--sx": open ? "1" : "0",
+    "--sy": open ? "0" : "1",
+    "--sa": open ? "90deg" : "180deg",
+  };
+}
 
 // Affirmations as a run of posters: each tenet's light, a soft ribbon, arc,
 // ring or wave in its colour and the palette's, blurred wide over a deep
@@ -400,6 +440,7 @@ export function Affirm({ db, colors, close, checkIn }) {
   const look = looks[Math.min(shown, n + 1)];
   // The card being left, and how: kept on screen while the new one arrives.
   const [leaving, setLeaving] = useState(null);
+  const recent = useRef([]);
   useEffect(() => {
     if (!leaving) return;
     const id = setTimeout(() => setLeaving(null), FX_MS);
@@ -409,9 +450,10 @@ export function Affirm({ db, colors, close, checkIn }) {
     if (done) return;
     const x = e?.clientX ? (e.clientX / innerWidth) * 100 : 50,
       y = e?.clientY ? (e.clientY / innerHeight) * 100 : 60;
-    let fx = FX[Math.floor(Math.random() * FX.length)];
-    if (fx === leaving?.fx) fx = FX[(FX.indexOf(fx) + 1) % FX.length];
-    setLeaving(motion ? { from: shown, fx, x, y } : null);
+    const pool = FX.filter((f) => !recent.current.includes(f)),
+      fx = pool[Math.floor(Math.random() * pool.length)];
+    recent.current = [fx, ...recent.current].slice(0, 4);
+    setLeaving(motion ? { from: shown, fx, x, y, vars: fxVars() } : null);
     setShown(shown + 1);
     navigator.vibrate?.(12);
   };
@@ -481,6 +523,7 @@ export function Affirm({ db, colors, close, checkIn }) {
         "--tone": css(look.tone),
         "--ox": (leaving?.x ?? 50) + "%",
         "--oy": (leaving?.y ?? 60) + "%",
+        ...leaving?.vars,
       }}
     >
       <div className="lights">
@@ -499,7 +542,7 @@ export function Affirm({ db, colors, close, checkIn }) {
             }
           />
         ))}
-        {fx === "sweep" && <i className="fx-band" key={"b" + shown} />}
+        {GLOW[fx] && <i className={"fx-glow g-" + fx} key={"g" + shown} />}
         {fx === "iris" && <i className="fx-ring" key={"r" + shown} />}
       </div>
       <i className="grain" aria-hidden="true" />
