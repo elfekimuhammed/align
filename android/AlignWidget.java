@@ -62,8 +62,9 @@ public class AlignWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         JSONArray items = new JSONArray();
         boolean stale = true;
+        JSONObject state = new JSONObject();
         try {
-            JSONObject state = new JSONObject(prefs(c).getString("state", "{}"));
+            state = new JSONObject(prefs(c).getString("state", "{}"));
             items = state.optJSONArray("items");
             if (items == null) items = new JSONArray();
             stale = !today().equals(state.optString("day"));
@@ -73,7 +74,8 @@ public class AlignWidget extends AppWidgetProvider {
         rv.setTextViewText(id(c, "title"), items.length() == 0 ? "" :
             stale ? "Open to refresh" : done + " of " + items.length() + " done");
         rv.setViewVisibility(id(c, "empty"), items.length() == 0 ? View.VISIBLE : View.GONE);
-        int btnOn = c.getResources().getIdentifier("widget_btn", "drawable", pkg),
+        Widgets.card(c, rv, state);
+        int btnOn = Widgets.skin(c, state, "widget_btn"),
             btnOff = c.getResources().getIdentifier("widget_btn_done", "drawable", pkg);
         for (int i = 0; i < ROWS; i++) {
             JSONObject item = i < items.length() ? items.optJSONObject(i) : null;

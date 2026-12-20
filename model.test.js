@@ -30,7 +30,14 @@ import {
   inStack,
 } from "./model.js";
 import { colorOf } from "./colors.js";
-import { breakdown, segments, keeping, helps } from "./breakdown.js";
+import {
+  breakdown,
+  segments,
+  keeping,
+  helps,
+  trends,
+  punch,
+} from "./breakdown.js";
 import { sample } from "./fixture.js";
 import { widgetState, applyWidget } from "./widget.js";
 const commitment = (extra) => ({
@@ -869,4 +876,59 @@ test("weekly quotas: rest days after the quota are not skips", () => {
   assert.equal(r.ready.length, 0);
   assert.equal(r.waiting[0].off, 0);
   assert.equal(r.waiting[0].on, 2);
+});
+test("trend lines and the punch card", () => {
+  const db = sample(),
+    [a, b] = db.points,
+    dates = Array.from({ length: 30 }, (_, i) => shift("2026-11-21", i));
+  db.days = {};
+  // Nothing before day 5; a rises, b falls.
+  dates.slice(5).forEach((d, i) => {
+    db.days[d] = {
+      ratings: {
+        [a.id]: Math.min(5, 1 + Math.floor(i / 6)),
+        [b.id]: Math.max(1, 5 - Math.floor(i / 6)),
+      },
+    };
+  });
+  const t = trends(db, dates, [a, b]);
+  assert.equal(t.days[0], dates[5]);
+  const [la, lb] = t.lines;
+  assert.ok(la.points.at(-1)[1] > la.points[0][1]);
+  assert.ok(lb.points.at(-1)[1] < lb.points[0][1]);
+  // Short spans keep only the rated days, unsmoothed.
+  const short = trends(db, dates.slice(5, 8), [a]);
+  assert.deepEqual(
+    short.lines[0].points.map((p) => p[1]),
+    [1, 1, 1],
+  );
+  assert.deepEqual(trends(db, dates.slice(0, 5), [a]).lines, []);
+
+  const day = dates.at(-1),
+    c = {
+      id: "c",
+      name: "Run",
+      tags: [],
+      target: 1,
+      unit: "times",
+      week: [1, 3, 5],
+      start: dates[0],
+    };
+  db.commitments = [c];
+  db.days[dates[2]] = { ...db.days[dates[2]], actual: { c: 1 } };
+  const card = punch(db, dates, day, {
+    due,
+    isDone,
+    stackDue: () => true,
+    stackDone: () => false,
+  });
+  const row = card.rows.find((r) => r.id === "c");
+  assert.equal(card.days.length, 30);
+  assert.equal(row.cells[2], "done");
+  // Days off are rest, due days missed are misses.
+  dates.forEach((d, i) => {
+    if (i === 2 || d === day) return;
+    const wd = new Date(d + "T12:00:00").getDay();
+    assert.equal(row.cells[i], [1, 3, 5].includes(wd) ? "miss" : "rest");
+  });
 });

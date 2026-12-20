@@ -239,3 +239,79 @@ export function moods(db, dates, notesOf, min = 3) {
         : null,
   };
 }
+
+// Trend lines for measures: one smoothed series per measure over `dates`,
+// starting at the first rated day. Each point is a centred moving average
+// over about a quarter of the span (raw values under ten days), so the
+// lines show direction, not day-to-day noise. Unrated stretches are
+// bridged. Returns { days, lines: [{ id, name, points: [[i, v]] }] }.
+export function trends(db, dates, points) {
+  const ok = (v) => Number.isInteger(v) && v >= 1 && v <= 5;
+  const first = dates.findIndex((d) =>
+    points.some((p) => ok(db.days[d]?.ratings?.[p.id])),
+  );
+  if (first < 0) return { days: [], lines: [] };
+  const days = dates.slice(first),
+    n = days.length,
+    w = n < 10 ? 0 : Math.max(2, Math.round(n / 8));
+  const lines = points
+    .map((p) => {
+      const raw = days.map((d) => {
+        const v = db.days[d]?.ratings?.[p.id];
+        return ok(v) ? v : null;
+      });
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        let s = 0,
+          k = 0;
+        for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++)
+          if (raw[j] != null) {
+            s += raw[j];
+            k++;
+          }
+        // With no smoothing, only days actually rated are points.
+        if (k && (w || raw[i] != null)) pts.push([i, s / k]);
+      }
+      return { id: p.id, name: p.name, points: pts };
+    })
+    .filter((l) => l.points.length);
+  return { days, lines };
+}
+
+// Punch card for commitments and stacks: one cell per day over the last
+// `span` days of the period. "done", "miss" (due and not done), "rest" (not
+// due), "open" (today, not done yet).
+export function punch(db, dates, day, helpers, span = 35) {
+  const { due, isDone, stackDue, stackDone } = helpers;
+  const days = dates.slice(-span);
+  const rows = [];
+  for (const c of db.commitments) {
+    if (c.archived && c.archived <= days[0]) continue;
+    if (c.start > day) continue;
+    rows.push({
+      id: c.id,
+      cells: days.map((d) => {
+        const done = isDone(c, db.days[d]?.actual?.[c.id]);
+        if (done) return "done";
+        if (d < c.start || !due(c, d)) return "rest";
+        if (d === day) return "open";
+        // A weekly quota: a day without it isn't a miss on its own.
+        return c.perWeek ? "rest" : "miss";
+      }),
+    });
+  }
+  for (const s of db.stacks) {
+    if (!s.steps.length && !Object.values(db.days).some((r) => r.done?.[s.id]))
+      continue;
+    rows.push({
+      id: s.id,
+      cells: days.map((d) => {
+        const row = db.days[d] || {};
+        if (stackDone(db, row, s)) return "done";
+        if (!stackDue(s, d) || !Object.keys(row).length) return "rest";
+        return d === day ? "open" : "miss";
+      }),
+    });
+  }
+  return { days, rows };
+}

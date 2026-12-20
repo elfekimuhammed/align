@@ -6,7 +6,17 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
+import android.text.style.TypefaceSpan;
 import android.view.View;
 import android.widget.RemoteViews;
 import org.json.JSONArray;
@@ -17,7 +27,7 @@ import org.json.JSONObject;
 // writes, change it at once when tapped, and queue the tap for the app.
 public class Widgets {
     static final int INK = 0xFFE9EEF7, MUT = 0xFF7D8799, DIM = 0xFF56627A, ACC = 0xFF5EF6FF,
-        DARK = 0xFF05070B, OFF = 0xFF1A2232, GOOD = 0xFF5EF0A0, BAD = 0xFFFF7EB6;
+        DARK = 0xFF05070B, GOOD = 0xFF5EF0A0, BAD = 0xFFFF7EB6;
 
     static final Class<?>[] KINDS = {
         BoardWidget.class, NextWidget.class, ScoreWidget.class,
@@ -106,13 +116,13 @@ public class Widgets {
         rv.setOnClickPendingIntent(id(c, btn), tap(c, code("item", iid, 0), "item", iid, null, 0));
     }
 
-    static void bindRate(Context c, RemoteViews rv, String prefix, JSONObject m) {
+    static void bindRate(Context c, RemoteViews rv, String prefix, JSONObject m, JSONObject s) {
         String mid = m.optString("id");
         int picked = m.optInt("v");
         for (int v = 1; v <= 5; v++) {
             int b = id(c, prefix + v);
             rv.setOnClickPendingIntent(b, tap(c, code("rate", mid, v), "rate", mid, null, v));
-            rv.setInt(b, "setBackgroundResource", res(c, "drawable", v == picked ? "widget_pick" : "widget_line"));
+            rv.setInt(b, "setBackgroundResource", v == picked ? skin(c, s, "widget_pick") : res(c, "drawable", "widget_ghost"));
             rv.setTextColor(b, v == picked ? DARK : INK);
         }
     }
@@ -276,6 +286,65 @@ public class Widgets {
         }
     }
 
+    // ---------- the app's palette ----------
+
+    // The palette's three colours, as the app last sent them.
+    static int[] pal(JSONObject s) {
+        int[] p = {ACC, 0xFFA78BFF, 0xFFFF8AD8};
+        JSONArray a = s.optJSONArray("colors");
+        for (int i = 0; a != null && i < 3 && i < a.length(); i++) p[i] = color(a.optString(i), p[i]);
+        return p;
+    }
+
+    // A drawable in the palette's colours (widget_btn_p3 …), else the default.
+    static int skin(Context c, JSONObject s, String base) {
+        int r = res(c, "drawable", base + "_p" + s.optInt("palette", 0));
+        return r != 0 ? r : res(c, "drawable", base);
+    }
+
+    static void card(Context c, RemoteViews rv, JSONObject s) {
+        rv.setInt(id(c, "root"), "setBackgroundResource", skin(c, s, "widget_bg"));
+    }
+
+    static void bg(Context c, RemoteViews rv, String view, JSONObject s, String base) {
+        rv.setInt(id(c, view), "setBackgroundResource", skin(c, s, base));
+    }
+
+    // One ring per tenet, outside in, swept to the week's mean out of 5.
+    static Bitmap rings(Context c, JSONObject s, int dp, float stroke, float gap) {
+        int px = Math.min(720, Math.round(dp * c.getResources().getDisplayMetrics().density));
+        Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        JSONObject sc = s.optJSONObject("score");
+        JSONArray ts = sc == null ? null : sc.optJSONArray("tenets");
+        int n = ts == null ? 0 : Math.min(ts.length(), 5);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        float w = px * stroke, g = px * gap, glow = w * 0.9f, r = px / 2f - w / 2f - glow, mid = px / 2f;
+        p.setStrokeWidth(w);
+        for (int i = 0; i < Math.max(n, 1) && r > w; i++, r -= w + g) {
+            RectF o = new RectF(mid - r, mid - r, mid + r, mid + r);
+            p.clearShadowLayer();
+            p.setColor(0x17FFFFFF);
+            cv.drawOval(o, p);
+            JSONObject t = i < n ? ts.optJSONObject(i) : null;
+            double m = t == null ? Double.NaN : t.optDouble("mean", Double.NaN);
+            if (Double.isNaN(m) || m <= 0) continue;
+            int col = color(t.optString("color"), ACC);
+            p.setColor(col);
+            p.setShadowLayer(glow, 0, 0, (col & 0x00FFFFFF) | 0x99000000);
+            cv.drawArc(o, -90, (float) (360 * Math.min(5, m) / 5), false, p);
+        }
+        return b;
+    }
+
+    static void span(SpannableStringBuilder b, String text, Object... spans) {
+        int at = b.length();
+        b.append(text);
+        for (Object o : spans) b.setSpan(o, at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
     static String sub(JSONObject item) {
         String t = item.has("per") ? item.optInt("count") + " of " + item.optInt("per") + " this week"
             : "s".equals(item.optString("k")) ? "stack" : "today";
@@ -287,24 +356,12 @@ public class Widgets {
         return String.format(java.util.Locale.US, "%.2f", v);
     }
 
-    // Segments lit up to the week's score, coloured by tenet in turn.
-    static void segments(Context c, RemoteViews rv, String prefix, int n, JSONObject s) {
-        JSONObject sc = s.optJSONObject("score");
-        double week = sc == null ? Double.NaN : sc.optDouble("week", Double.NaN);
-        JSONArray ts = sc == null ? null : sc.optJSONArray("tenets");
-        int lit = Double.isNaN(week) ? 0 : (int) Math.round(week / 5 * n);
-        int k = ts == null ? 0 : ts.length();
-        for (int i = 0; i < n; i++) {
-            int col = OFF;
-            if (i < lit) col = k == 0 ? ACC : color(ts.optJSONObject(Math.min(k - 1, i * k / Math.max(1, lit))).optString("color"), ACC);
-            rv.setInt(id(c, prefix + i), "setBackgroundColor", col);
-        }
-    }
-
     // ---------- widgets ----------
 
     static RemoteViews board(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_board"));
+        int[] p = pal(s);
+        card(c, rv, s);
         PendingIntent open = open(c);
         if (open != null) rv.setOnClickPendingIntent(id(c, "b_head"), open);
         boolean empty = !s.has("day");
@@ -313,51 +370,77 @@ public class Widgets {
         String date = d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
             + " " + d.getDayOfMonth() + " " + d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault());
         rv.setTextViewText(id(c, "b_date"), (date + " \u00b7 ALIGN").toUpperCase());
+        // "Evening, V." with the name in the palette's first colour, set in italic serif.
         int h = java.time.LocalTime.now().getHour();
         String name = s.optString("name");
-        rv.setTextViewText(id(c, "b_greet"), (h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening")
-            + (name.isEmpty() ? "." : ", " + name + "."));
+        SpannableStringBuilder greet = new SpannableStringBuilder(h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening");
+        if (name.isEmpty()) greet.append(".");
+        else {
+            greet.append(", ");
+            span(greet, name + ".", new ForegroundColorSpan(p[0]), new StyleSpan(Typeface.ITALIC), new TypefaceSpan("serif"));
+        }
+        rv.setTextViewText(id(c, "b_greet"), greet);
         JSONObject sc = s.optJSONObject("score");
         double week = sc == null ? Double.NaN : sc.optDouble("week", Double.NaN),
             delta = sc == null ? Double.NaN : sc.optDouble("delta", Double.NaN);
-        rv.setTextViewText(id(c, "b_week"), Double.isNaN(week) ? "" : "WEEK " + num(week)
-            + (Double.isNaN(delta) ? "" : (delta >= 0 ? "  \u25b2 " : "  \u25bc ") + num(Math.abs(delta))));
-        JSONObject q = ask(c, s);
-        rv.setViewVisibility(id(c, "b_ask"), q == null ? View.GONE : View.VISIBLE);
-        if (q != null) {
-            rv.setTextViewText(id(c, "b_aw"), q.optString("why").toUpperCase());
-            rv.setTextViewText(id(c, "b_an"), q.optString("name") + " done?");
-            bindAsk(c, rv, "b_ay", "b_ax", q);
+        SpannableStringBuilder wk = new SpannableStringBuilder();
+        if (!Double.isNaN(week)) {
+            wk.append("WEEK ").append(num(week));
+            if (!Double.isNaN(delta)) span(wk, delta >= 0 ? "  \u25b2" : "  \u25bc", new ForegroundColorSpan(delta >= 0 ? GOOD : BAD));
         }
-        segments(c, rv, "b_s", 20, s);
+        rv.setTextViewText(id(c, "b_week"), wk);
+        JSONObject plan = s.optJSONObject("plan");
+        int left = plan == null ? 0 : plan.optInt("left");
+        String start = plan == null || s.has("stale") ? "" : plan.optString("startBy");
+        rv.setTextViewText(id(c, "b_plan"), (left > 0 ? AlignWidget.duration(left) + " planned" : "Nothing planned left")
+            .toUpperCase() + (start.isEmpty() || left == 0 ? "" : " \u00b7 START BY " + start.toUpperCase()));
         JSONArray ts = sc == null ? null : sc.optJSONArray("tenets");
+        boolean anyTenet = ts != null && ts.length() > 0;
+        rv.setViewVisibility(id(c, "b_ring"), anyTenet ? View.VISIBLE : View.GONE);
+        if (anyTenet) rv.setImageViewBitmap(id(c, "b_ring"), rings(c, s, 78, 0.075f, 0.035f));
         for (int i = 0; i < 4; i++) {
             JSONObject t = ts != null && i < ts.length() ? ts.optJSONObject(i) : null;
-            rv.setViewVisibility(id(c, "b_t" + i), t == null ? View.INVISIBLE : View.VISIBLE);
+            rv.setViewVisibility(id(c, "b_t" + i), t == null ? View.GONE : View.VISIBLE);
             if (t == null) continue;
-            rv.setInt(id(c, "b_td" + i), "setBackgroundColor", color(t.optString("color"), ACC));
+            rv.setTextColor(id(c, "b_td" + i), color(t.optString("color"), p[0]));
             rv.setTextViewText(id(c, "b_tn" + i), t.optString("name").toUpperCase());
             double m = t.optDouble("mean", Double.NaN);
             rv.setTextViewText(id(c, "b_tv" + i), Double.isNaN(m) ? "\u2014" : String.format(java.util.Locale.US, "%.1f", m));
         }
-        rv.setViewVisibility(id(c, "b_tenets"), ts == null || ts.length() == 0 ? View.GONE : View.VISIBLE);
-        JSONObject plan = s.optJSONObject("plan");
-        int left = plan == null ? 0 : plan.optInt("left");
-        String start = plan == null ? "" : plan.optString("startBy");
-        rv.setTextViewText(id(c, "b_plan"), left > 0 ? "~" + AlignWidget.duration(left) + " planned" : "Nothing planned left");
-        rv.setTextViewText(id(c, "b_start"), start.isEmpty() || s.has("stale") ? "" : "START BY " + start.toUpperCase());
+        rv.setViewVisibility(id(c, "b_tenets"), anyTenet ? View.VISIBLE : View.GONE);
+        JSONObject q = ask(c, s);
+        rv.setViewVisibility(id(c, "b_ask"), q == null ? View.GONE : View.VISIBLE);
+        if (q != null) {
+            bg(c, rv, "b_ask", s, "widget_ask");
+            bg(c, rv, "b_ay", s, "widget_btn");
+            rv.setTextColor(id(c, "b_aw"), p[1]);
+            rv.setTextViewText(id(c, "b_aw"), q.optString("why").toUpperCase());
+            rv.setTextViewText(id(c, "b_an"), q.optString("name") + " \u2014 done?");
+            bindAsk(c, rv, "b_ay", "b_ax", q);
+        }
         // Next up, then two more open items.
         JSONObject nx = firstOpen(s, 0);
         rv.setViewVisibility(id(c, "b_next"), empty ? View.GONE : View.VISIBLE);
+        rv.setViewVisibility(id(c, "b_nq"), View.GONE);
         if (nx == null) {
-            rv.setTextViewText(id(c, "b_nn"), count(s, "items") == 0 ? "Nothing due" : "All done");
+            rv.setTextViewText(id(c, "b_nn"), count(s, "items") == 0 ? "Nothing due" : "All done \u2713");
             rv.setTextViewText(id(c, "b_ns"), "");
             rv.setViewVisibility(id(c, "b_nd"), View.GONE);
         } else {
             rv.setTextViewText(id(c, "b_nn"), nx.optString("name"));
             rv.setTextViewText(id(c, "b_ns"), sub(nx).toUpperCase());
             rv.setViewVisibility(id(c, "b_nd"), View.VISIBLE);
+            bg(c, rv, "b_nd", s, "widget_btn");
             bindItem(c, rv, "b_nd", nx);
+            // A weekly quota as a row of dots, lit for the times done.
+            int per = nx.optInt("per");
+            if (per > 0 && per <= 14) {
+                SpannableStringBuilder dots = new SpannableStringBuilder();
+                for (int i = 0; i < per; i++)
+                    span(dots, (i > 0 ? " " : "") + "\u25cf", new ForegroundColorSpan(i < nx.optInt("count") ? p[0] : 0x33FFFFFF));
+                rv.setTextViewText(id(c, "b_nq"), dots);
+                rv.setViewVisibility(id(c, "b_nq"), View.VISIBLE);
+            }
         }
         for (int i = 0; i < 2; i++) {
             JSONObject o = firstOpen(s, i + 1);
@@ -381,8 +464,8 @@ public class Widgets {
                 else if (now < 0) now = i;
                 mins += x.optInt("mins");
             }
-            rv.setTextViewText(id(c, "b_sn"), (st.optString("name") + " \u00b7 " + done + " of " + steps.length()).toUpperCase());
-            rv.setTextViewText(id(c, "b_sm"), mins > 0 ? "~" + mins + " MIN" : "");
+            rv.setTextViewText(id(c, "b_sn"), (st.optString("name") + " stack").toUpperCase());
+            rv.setTextViewText(id(c, "b_sm"), done + " OF " + steps.length() + (mins > 0 ? " \u00b7 " + mins + " MIN" : ""));
             for (int i = 0; i < 4; i++) {
                 int cid = id(c, "b_c" + i);
                 JSONObject x = i < steps.length() ? steps.optJSONObject(i) : null;
@@ -390,8 +473,10 @@ public class Widgets {
                 if (x == null) continue;
                 boolean on = x.optBoolean("done");
                 rv.setTextViewText(cid, (on ? "\u2713 " : "") + x.optString("name"));
-                rv.setTextColor(cid, on ? MUT : INK);
-                rv.setInt(cid, "setBackgroundResource", res(c, "drawable", on ? "widget_chip_on" : i == now ? "widget_chip_now" : "widget_chip"));
+                rv.setTextColor(cid, INK);
+                if (on) bg(c, rv, "b_c" + i, s, "widget_chip_on");
+                else if (i == now) bg(c, rv, "b_c" + i, s, "widget_chip_now");
+                else rv.setInt(cid, "setBackgroundResource", res(c, "drawable", "widget_chip"));
                 String xid = x.optString("id"), sid = st.optString("id");
                 rv.setOnClickPendingIntent(cid, tap(c, code("step", xid, 0), "step", xid, sid, 0));
             }
@@ -400,18 +485,19 @@ public class Widgets {
         JSONObject m = nextRate(s);
         rv.setViewVisibility(id(c, "b_rate"), m == null ? View.GONE : View.VISIBLE);
         if (m != null) {
-            rv.setTextViewText(id(c, "b_q"), "How was your " + m.optString("name") + "?");
+            rv.setTextViewText(id(c, "b_q"), "How\u2019s your " + m.optString("name") + "?");
             rv.setTextViewText(id(c, "b_qn"), rated(s) + " OF " + count(s, "rates") + " RATED");
-            bindRate(c, rv, "b_v", m);
+            bindRate(c, rv, "b_v", m, s);
         }
         JSONObject t = s.optJSONObject("tenet");
         rv.setViewVisibility(id(c, "b_tenet"), t == null ? View.GONE : View.VISIBLE);
-        if (t != null) rv.setTextViewText(id(c, "b_tenet"), t.optString("name") + " \u00b7 " + t.optString("text"));
+        if (t != null) rv.setTextViewText(id(c, "b_tenet"), "\u201c" + t.optString("text") + "\u201d \u2014 " + t.optString("name"));
         return rv;
     }
 
     static RemoteViews next(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_next"));
+        card(c, rv, s);
         PendingIntent open = open(c);
         if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
         JSONObject nx = firstOpen(s, 0);
@@ -421,6 +507,7 @@ public class Widgets {
         } else {
             rv.setTextViewText(id(c, "n_name"), nx.optString("name"));
             rv.setViewVisibility(id(c, "n_done"), View.VISIBLE);
+            bg(c, rv, "n_done", s, "widget_btn");
             bindItem(c, rv, "n_done", nx);
         }
         return rv;
@@ -428,6 +515,7 @@ public class Widgets {
 
     static RemoteViews score(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_score"));
+        card(c, rv, s);
         PendingIntent open = open(c);
         if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
         JSONObject sc = s.optJSONObject("score");
@@ -436,18 +524,16 @@ public class Widgets {
         rv.setTextViewText(id(c, "s_num"), Double.isNaN(week) ? "\u2014" : num(week));
         rv.setTextViewText(id(c, "s_delta"), Double.isNaN(delta) ? "" : (delta >= 0 ? "\u25b2 " : "\u25bc ") + num(Math.abs(delta)));
         rv.setTextColor(id(c, "s_delta"), !Double.isNaN(delta) && delta < 0 ? BAD : GOOD);
-        segments(c, rv, "s_s", 12, s);
-        JSONObject f = sc == null ? null : sc.optJSONObject("focus");
-        rv.setTextViewText(id(c, "s_focus"), f == null ? "" : "FOCUS \u00b7 " + f.optString("name").toUpperCase());
-        if (f != null) rv.setTextColor(id(c, "s_focus"), color(f.optString("color"), MUT));
+        rv.setImageViewBitmap(id(c, "s_ring"), rings(c, s, 200, 0.04f, 0.018f));
         return rv;
     }
 
     static RemoteViews rate(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_rate"));
+        card(c, rv, s);
         JSONObject m = nextRate(s);
         int n = count(s, "rates");
-        rv.setTextViewText(id(c, "r_n"), n == 0 ? "" : rated(s) + " OF " + n);
+        rv.setTextViewText(id(c, "r_n"), n == 0 ? "" : rated(s) + " OF " + n + " RATED");
         if (m == null) {
             rv.setTextViewText(id(c, "r_q"), n == 0 ? "Open ALIGN to load today." : "All rated today \u2713");
             for (int v = 1; v <= 5; v++) rv.setViewVisibility(id(c, "r_v" + v), View.GONE);
@@ -456,13 +542,15 @@ public class Widgets {
         } else {
             rv.setTextViewText(id(c, "r_q"), m.optString("name") + "?");
             for (int v = 1; v <= 5; v++) rv.setViewVisibility(id(c, "r_v" + v), View.VISIBLE);
-            bindRate(c, rv, "r_v", m);
+            bindRate(c, rv, "r_v", m, s);
         }
         return rv;
     }
 
     static RemoteViews stack(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_stack"));
+        int[] p = pal(s);
+        card(c, rv, s);
         JSONObject st = s.optJSONObject("stack");
         JSONArray steps = st == null ? null : st.optJSONArray("steps");
         int n = steps == null ? 0 : steps.length(), done = 0;
@@ -479,7 +567,8 @@ public class Widgets {
             boolean on = x.optBoolean("done");
             if (on) done++;
             rv.setTextViewText(id(c, "k_box" + i), on ? "\u2713" : "");
-            rv.setInt(id(c, "k_box" + i), "setBackgroundResource", res(c, "drawable", on ? "widget_box_on" : "widget_box"));
+            if (on) bg(c, rv, "k_box" + i, s, "widget_box_on");
+            else rv.setInt(id(c, "k_box" + i), "setBackgroundResource", res(c, "drawable", "widget_box"));
             rv.setTextViewText(id(c, "k_nm" + i), x.optString("name"));
             rv.setTextColor(id(c, "k_nm" + i), on ? DIM : INK);
             int m = x.optInt("mins");
@@ -487,15 +576,18 @@ public class Widgets {
             String xid = x.optString("id");
             rv.setOnClickPendingIntent(id(c, "k_row" + i), tap(c, code("step", xid, 1), "step", xid, st.optString("id"), 0));
         }
-        rv.setTextViewText(id(c, "k_name"), st == null ? "STACK" : st.optString("name").toUpperCase());
+        rv.setTextViewText(id(c, "k_name"), st == null ? "STACK" : (st.optString("name") + " stack").toUpperCase());
         rv.setTextViewText(id(c, "k_n"), n == 0 ? "" : done + " OF " + n);
+        rv.setTextColor(id(c, "k_n"), p[0]);
         for (int i = 0; i < 6; i++)
-            rv.setInt(id(c, "k_s" + i), "setBackgroundColor", n > 0 && i < Math.round(6f * done / n) ? ACC : OFF);
+            rv.setInt(id(c, "k_s" + i), "setBackgroundColor", n > 0 && i < Math.round(6f * done / n) ? p[0] : 0x1AFFFFFF);
         return rv;
     }
 
     static RemoteViews check(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_check"));
+        card(c, rv, s);
+        rv.setTextColor(id(c, "c_w"), pal(s)[1]);
         JSONObject q = ask(c, s);
         rv.setViewVisibility(id(c, "c_y"), q == null ? View.GONE : View.VISIBLE);
         rv.setViewVisibility(id(c, "c_x"), q == null ? View.GONE : View.VISIBLE);
@@ -508,7 +600,8 @@ public class Widgets {
             if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
         } else {
             rv.setTextViewText(id(c, "c_w"), q.optString("why").toUpperCase());
-            rv.setTextViewText(id(c, "c_n"), q.optString("name") + " done?");
+            rv.setTextViewText(id(c, "c_n"), q.optString("name") + " \u2014 done?");
+            bg(c, rv, "c_y", s, "widget_btn");
             bindAsk(c, rv, "c_y", "c_x", q);
         }
         return rv;
@@ -516,11 +609,12 @@ public class Widgets {
 
     static RemoteViews tenet(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_tenet"));
+        card(c, rv, s);
         PendingIntent open = open(c);
         if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
         JSONObject t = s.optJSONObject("tenet");
         rv.setTextViewText(id(c, "t_label"), t == null ? "TENET" : t.optString("name").toUpperCase());
-        if (t != null) rv.setTextColor(id(c, "t_label"), color(t.optString("color"), ACC));
+        rv.setTextColor(id(c, "t_label"), t == null ? pal(s)[0] : color(t.optString("color"), pal(s)[0]));
         rv.setTextViewText(id(c, "t_text"), t == null ? "Give a tenet a line in ALIGN to see it here." : t.optString("text"));
         return rv;
     }
