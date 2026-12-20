@@ -113,6 +113,7 @@ export function validate(db) {
       db.stacks,
       (s) =>
         item(s) &&
+        (s.at == null || /^([01]\d|2[0-3]):[0-5]\d$/.test(s.at)) &&
         list(
           s.steps,
           (x) =>

@@ -16,8 +16,8 @@ import "./style.css";
 import Field from "./Field";
 import { colorOf, UNLINKED } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
-import { Meter, Pulse, Count, focus } from "./Signals";
-import { breakdown, segments, keeping } from "./breakdown";
+import { Meter, Pulse, Count, focus, trend } from "./Signals";
+import { breakdown, segments, keeping, helps, moods } from "./breakdown";
 import { widgetState, applyWidget } from "./widget";
 import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
 import {
@@ -443,6 +443,16 @@ function Editor({ type, item, db, save, close }) {
           </div>
         </>
       )}
+      {type === "stacks" && (
+        <label>
+          Starts at · optional, places it on your day dial
+          <input
+            type="time"
+            value={x.at || ""}
+            onChange={(e) => change({ at: e.target.value || undefined })}
+          />
+        </label>
+      )}
       {type === "commitments" && db.points.some(active) && (
         <>
           <label>Feeds a measure · optional</label>
@@ -643,6 +653,40 @@ function Library({ db, update, edit, type, setType }) {
     </Panel>
   );
 }
+// Planned time for a day: one entry per commitment or stack with a time,
+// { kind, item, total, left } in minutes.
+function planItems(db, day, record) {
+  const items = [];
+  for (const c of db.commitments) {
+    if (!(due(c, day) || record.actual?.[c.id] != null)) continue;
+    const done = isDone(c, record.actual?.[c.id]);
+    if (c.perWeek && weekCount(db, c, day) >= c.perWeek && !done) continue;
+    const m = c.minutes || 0;
+    if (!m) continue;
+    if (!several(c))
+      items.push({ kind: "c", item: c, total: m, left: done ? 0 : m });
+    else {
+      const n = Math.min(c.target, record.actual?.[c.id] || 0);
+      items.push({
+        kind: "c",
+        item: c,
+        total: m * c.target,
+        left: m * (c.target - n),
+      });
+    }
+  }
+  for (const st of db.stacks) {
+    const m = stackMinutes(st);
+    if (m)
+      items.push({
+        kind: "s",
+        item: st,
+        total: m,
+        left: stackDone(db, record, st) ? 0 : m,
+      });
+  }
+  return items;
+}
 function Today({
   status,
   db,
@@ -660,6 +704,7 @@ function Today({
   today,
 }) {
   const [just, flash] = useState(null);
+  const [wave, setWave] = useState(null);
   const flashTimer = useRef();
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   const kinds = ["tenets", "points", "commitments", "stacks"],
@@ -684,22 +729,7 @@ function Today({
     (c) => due(c, day) || record.actual?.[c.id] != null,
   );
   // Planned time: what's due today, and what of it is still open.
-  const metWeek = (c) => c.perWeek && weekCount(db, c, day) >= c.perWeek,
-    plan = [
-      // [planned minutes, minutes still open]
-      ...commitments
-        .filter((c) => !metWeek(c) || isDone(c, record.actual?.[c.id]))
-        .map((c) => {
-          const m = c.minutes || 0;
-          if (!several(c)) return [m, isDone(c, record.actual?.[c.id]) ? 0 : m];
-          const n = Math.min(c.target, record.actual?.[c.id] || 0);
-          return [m * c.target, m * (c.target - n)];
-        }),
-      ...db.stacks.map((st) => {
-        const m = stackMinutes(st);
-        return [m, stackDone(db, record, st) ? 0 : m];
-      }),
-    ].filter(([m]) => m > 0),
+  const plan = planItems(db, day, record).map((x) => [x.total, x.left]),
     planned = plan.reduce((t, [m]) => t + m, 0),
     left = plan.reduce((t, [, l]) => t + l, 0),
     ends = day === dateKey() && db.dayEnds ? clockAt(db.dayEnds) : null,
@@ -1002,19 +1032,31 @@ function Today({
                     </p>
                   )}
                 </div>
-                <div className="scale">
-                  {[1, 2, 3, 4, 5, 0].map((v) => (
+                <div
+                  className={wave?.id === x.id ? "scale wave" : "scale"}
+                  key={wave?.id === x.id ? wave.n : "scale"}
+                >
+                  {[1, 2, 3, 4, 5, 0].map((v, i, all) => (
                     <button
                       key={v}
                       aria-label={x.name + " " + (v || "Skip")}
                       aria-pressed={ratings[x.id] === v}
-                      onClick={() =>
+                      style={{
+                        "--d":
+                          wave?.id === x.id
+                            ? Math.abs(i - all.indexOf(wave.v))
+                            : 0,
+                      }}
+                      onClick={() => {
                         put(
                           "ratings",
                           x.id,
                           ratings[x.id] === v ? undefined : v,
-                        )
-                      }
+                        );
+                        // A ripple runs out from the picked number.
+                        if (ratings[x.id] !== v)
+                          setWave({ id: x.id, v, n: Date.now() });
+                      }}
                     >
                       {v || "Skip"}
                     </button>
@@ -1182,7 +1224,148 @@ function Notes({ db, day, record, patch, modal, pick, today }) {
     </Panel>
   );
 }
-function Stacks({ db, edit, update, record, mark, modal }) {
+// A 24-hour ring: timed stacks at their hour, the rest of today's planned
+// time ending at bedtime, and a hand for now.
+function Dial({ db, record, day }) {
+  const [now, tick] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => tick(new Date()), 60000);
+    return () => clearInterval(id);
+  }, []);
+  const R = 108,
+    mins = (hhmm) => +hhmm.slice(0, 2) * 60 + +hhmm.slice(3),
+    pt = (m, r) => {
+      const a = (m / 1440) * 2 * Math.PI - Math.PI / 2;
+      return [Math.cos(a) * r, Math.sin(a) * r];
+    },
+    arc = (from, len, r) => {
+      len = Math.max(6, Math.min(1439, len));
+      const [x1, y1] = pt(from, r),
+        [x2, y2] = pt(from + len, r);
+      return `M${x1.toFixed(1)} ${y1.toFixed(1)}A${r} ${r} 0 ${len > 720 ? 1 : 0} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    };
+  const nowM = now.getHours() * 60 + now.getMinutes(),
+    isToday = day === dateKey(),
+    stacks = db.stacks.map((st, i) => ({
+      st,
+      color: ["var(--c1)", "var(--c2)", "var(--c3)"][i % 3],
+      len: stackMinutes(st, db) || 10,
+      done: stackDone(db, record, st),
+    })),
+    timed = stacks.filter((x) => x.st.at),
+    // Untimed planned time still open: commitments and untimed stacks.
+    floating = planItems(db, day, record)
+      .filter((x) => !(x.kind === "s" && x.item.at))
+      .reduce((t, x) => t + x.left, 0),
+    bed = db.dayEnds ? mins(db.dayEnds) : null;
+  const [hx, hy] = pt(nowM, R - 30),
+    [ox, oy] = pt(nowM, R + 9),
+    fmt = (m) =>
+      fmtClock(new Date(2000, 0, 1, Math.floor(m / 60) % 24, m % 60));
+  return (
+    <Panel title="Your day">
+      <div className="dial">
+        <svg viewBox="-150 -150 300 300" role="img" aria-label="Day dial">
+          <circle r={R} className="dial-track" />
+          {Array.from({ length: 24 }, (_, h) => {
+            const [x1, y1] = pt(h * 60, R + 13),
+              [x2, y2] = pt(h * 60, R + (h % 6 ? 17 : 22));
+            return (
+              <line key={h} x1={x1} y1={y1} x2={x2} y2={y2} className="tick" />
+            );
+          })}
+          {[0, 6, 12, 18].map((h) => {
+            const [x, y] = pt(h * 60, R + 34);
+            return (
+              <text key={h} x={x} y={y + 3} className="dial-hour">
+                {h === 0
+                  ? "12a"
+                  : h === 12
+                    ? "12p"
+                    : h > 12
+                      ? h - 12 + "p"
+                      : h + "a"}
+              </text>
+            );
+          })}
+          {bed != null && floating > 0 && (
+            <path
+              d={arc(bed - floating, floating, R - 20)}
+              className="dial-plan"
+              pathLength="1"
+            />
+          )}
+          {timed.map(({ st, color, len, done }, i) => (
+            <path
+              key={st.id}
+              d={arc(mins(st.at), len, R)}
+              className={done ? "dial-arc done" : "dial-arc"}
+              style={{ "--col": color, "--i": i }}
+              pathLength="1"
+            />
+          ))}
+          {bed != null &&
+            (() => {
+              const [x, y] = pt(bed, R);
+              return (
+                <g className="dial-bed">
+                  <circle cx={x} cy={y} r="9" />
+                  <text x={x} y={y + 4}>
+                    ☾
+                  </text>
+                </g>
+              );
+            })()}
+          {isToday && (
+            <g className="dial-now">
+              <line x1={hx} y1={hy} x2={ox} y2={oy} />
+              <circle cx={pt(nowM, R)[0]} cy={pt(nowM, R)[1]} r="5" />
+            </g>
+          )}
+          <text y="-6" className="dial-time">
+            {isToday ? fmtClock(now) : "—"}
+          </text>
+          <text y="16" className="dial-sub">
+            {floating
+              ? "~" + fmtMin(floating) + " planned"
+              : "nothing left planned"}
+          </text>
+          {bed != null && floating > 0 && (
+            <text y="32" className="dial-sub">
+              start by {fmt((bed - floating + 1440) % 1440)}
+            </text>
+          )}
+        </svg>
+        <ul className="dial-key">
+          {stacks.map(({ st, color, done }) => (
+            <li
+              key={st.id}
+              style={{ "--col": color }}
+              data-done={done || undefined}
+            >
+              <i />
+              <span>{st.name}</span>
+              <small>{st.at ? fmt(mins(st.at)) : "no time set"}</small>
+            </li>
+          ))}
+          {floating > 0 && bed != null && (
+            <li className="plan">
+              <i />
+              <span>Still planned</span>
+              <small>ends at bedtime</small>
+            </li>
+          )}
+        </ul>
+        {!bed && (
+          <p className="readout-note">
+            Set “Day ends at” in Settings to place your planned time.
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+function Stacks({ db, edit, update, record, mark, modal, day }) {
   const [selected, select] = useState(null),
     [editing, setEditing] = useState(false);
   const stack = db.stacks.find((s) => s.id === selected) || db.stacks[0];
@@ -1307,160 +1490,170 @@ function Stacks({ db, edit, update, record, mark, modal }) {
     );
   }
   return (
-    <Panel
-      title="My stacks"
-      action={
-        <button
-          className="primary"
-          onClick={() => edit("stacks", null, select)}
-        >
-          New stack
-        </button>
-      }
-    >
-      {db.stacks.length > 1 && (
-        <div className="choices">
-          {db.stacks.map((s) => (
-            <button
-              key={s.id}
-              className="chip"
-              aria-pressed={s === stack}
-              onClick={() => {
-                select(s.id);
-                setEditing(false);
-              }}
-            >
-              {s.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {!stack && (
-        <p>A stack chains habits you do in a row, like a morning routine.</p>
-      )}
-      {stack && (
-        <div className="stack" data-done={finished || undefined}>
-          <div className="stack-head">
-            <div>
-              <h3>{stack.name}</h3>
-              <small>
-                {[stack.detail, minutes ? "~" + fmtMin(minutes) : ""]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </small>
-            </div>
-            <button
-              className="ghost"
-              aria-pressed={editing}
-              onClick={() => setEditing(!editing)}
-            >
-              {editing ? "Done editing" : "Edit"}
-            </button>
+    <>
+      <Panel
+        title="My stacks"
+        action={
+          <button
+            className="primary"
+            onClick={() => edit("stacks", null, select)}
+          >
+            New stack
+          </button>
+        }
+      >
+        {db.stacks.length > 1 && (
+          <div className="choices">
+            {db.stacks.map((s) => (
+              <button
+                key={s.id}
+                className="chip"
+                aria-pressed={s === stack}
+                onClick={() => {
+                  select(s.id);
+                  setEditing(false);
+                }}
+              >
+                {s.name}
+              </button>
+            ))}
           </div>
-          {steps.length > 0 && (
-            <div className="stack-bar" aria-hidden="true">
-              <i style={{ width: (ticked / steps.length) * 100 + "%" }} />
+        )}
+        {!stack && (
+          <p>A stack chains habits you do in a row, like a morning routine.</p>
+        )}
+        {stack && (
+          <div className="stack" data-done={finished || undefined}>
+            <div className="stack-head">
+              <div>
+                <h3>{stack.name}</h3>
+                <small>
+                  {[stack.detail, minutes ? "~" + fmtMin(minutes) : ""]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </small>
+              </div>
+              <button
+                className="ghost"
+                aria-pressed={editing}
+                onClick={() => setEditing(!editing)}
+              >
+                {editing ? "Done editing" : "Edit"}
+              </button>
             </div>
-          )}
-          <ol className="checklist">
-            {steps.map((x, i) => {
-              const on = stepDone(db, record, x),
-                meta = (
-                  <>
-                    <b>{num(i)}</b>
-                    <span>{x.name}</span>
-                    {x.linked && (
-                      <em className="linked" title="Commitment">
-                        commitment
-                      </em>
-                    )}
-                    {x.minutes > 0 && <small>{fmtMin(x.minutes)}</small>}
-                  </>
-                );
-              return (
-                <li key={x.id} style={{ "--i": i }} data-done={on || undefined}>
-                  {editing ? (
+            {steps.length > 0 && (
+              <div className="stack-bar" aria-hidden="true">
+                <i style={{ width: (ticked / steps.length) * 100 + "%" }} />
+              </div>
+            )}
+            <ol className="checklist">
+              {steps.map((x, i) => {
+                const on = stepDone(db, record, x),
+                  meta = (
                     <>
-                      <button className="check edit" onClick={() => habitAt(x)}>
+                      <b>{num(i)}</b>
+                      <span>{x.name}</span>
+                      {x.linked && (
+                        <em className="linked" title="Commitment">
+                          commitment
+                        </em>
+                      )}
+                      {x.minutes > 0 && <small>{fmtMin(x.minutes)}</small>}
+                    </>
+                  );
+                return (
+                  <li
+                    key={x.id}
+                    style={{ "--i": i }}
+                    data-done={on || undefined}
+                  >
+                    {editing ? (
+                      <>
+                        <button
+                          className="check edit"
+                          onClick={() => habitAt(x)}
+                        >
+                          {meta}
+                        </button>
+                        <button
+                          className="ghost icon-btn"
+                          aria-label={"Move " + x.name + " up"}
+                          disabled={!i}
+                          onClick={() => save(reorder(raw, i, i - 1))}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          className="ghost icon-btn"
+                          aria-label={"Move " + x.name + " down"}
+                          disabled={i === steps.length - 1}
+                          onClick={() => save(reorder(raw, i, i + 1))}
+                        >
+                          ↓
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="check"
+                        aria-pressed={on}
+                        aria-label={(on ? "Undo " : "Done: ") + x.name}
+                        onClick={() => {
+                          mark("step", x.id, !on, stack.id);
+                          if (!on) buzz();
+                        }}
+                      >
+                        <i className="box" aria-hidden="true" />
                         {meta}
                       </button>
-                      <button
-                        className="ghost icon-btn"
-                        aria-label={"Move " + x.name + " up"}
-                        disabled={!i}
-                        onClick={() => save(reorder(raw, i, i - 1))}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        className="ghost icon-btn"
-                        aria-label={"Move " + x.name + " down"}
-                        disabled={i === steps.length - 1}
-                        onClick={() => save(reorder(raw, i, i + 1))}
-                      >
-                        ↓
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      className="check"
-                      aria-pressed={on}
-                      aria-label={(on ? "Undo " : "Done: ") + x.name}
-                      onClick={() => {
-                        mark("step", x.id, !on, stack.id);
-                        if (!on) buzz();
-                      }}
-                    >
-                      <i className="box" aria-hidden="true" />
-                      {meta}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          <button className="ghost add" onClick={() => habitAt()}>
-            {steps.length ? "+ Add habit" : "+ Add the first habit"}
-          </button>
-          {editing ? (
-            <div className="row stack-actions">
-              <button className="ghost" onClick={() => edit("stacks", stack)}>
-                Rename
-              </button>
-              <button
-                className="danger"
-                onClick={() => {
-                  if (confirm("Remove this stack and its habits?"))
-                    update(
-                      "stacks",
-                      db.stacks.filter((s) => s !== stack),
-                    );
-                }}
-              >
-                Delete stack
-              </button>
-            </div>
-          ) : (
-            steps.length > 0 && (
-              <button
-                className={finished ? "chip all" : "chip go all"}
-                aria-pressed={finished}
-                onClick={() => {
-                  mark("stack", stack.id, !finished);
-                  if (!finished) buzz();
-                }}
-              >
-                {finished
-                  ? "✓ Stack done"
-                  : ticked
-                    ? "Done all · " + ticked + " of " + steps.length
-                    : "Done all"}
-              </button>
-            )
-          )}
-        </div>
-      )}
-    </Panel>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            <button className="ghost add" onClick={() => habitAt()}>
+              {steps.length ? "+ Add habit" : "+ Add the first habit"}
+            </button>
+            {editing ? (
+              <div className="row stack-actions">
+                <button className="ghost" onClick={() => edit("stacks", stack)}>
+                  Rename
+                </button>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    if (confirm("Remove this stack and its habits?"))
+                      update(
+                        "stacks",
+                        db.stacks.filter((s) => s !== stack),
+                      );
+                  }}
+                >
+                  Delete stack
+                </button>
+              </div>
+            ) : (
+              steps.length > 0 && (
+                <button
+                  className={finished ? "chip all" : "chip go all"}
+                  aria-pressed={finished}
+                  onClick={() => {
+                    mark("stack", stack.id, !finished);
+                    if (!finished) buzz();
+                  }}
+                >
+                  {finished
+                    ? "✓ Stack done"
+                    : ticked
+                      ? "Done all · " + ticked + " of " + steps.length
+                      : "Done all"}
+                </button>
+              )
+            )}
+          </div>
+        )}
+      </Panel>
+      <Dial {...{ db, record, day }} />
+    </>
   );
 }
 const fmtSince = (d) =>
@@ -1550,6 +1743,12 @@ const Analysis = React.memo(function Analysis({ db, day }) {
       shift,
       colorOf,
     }),
+    help = helps(
+      db,
+      dates.filter((d) => d < day || db.days[d]?.ratings),
+      { due, isDone },
+    ),
+    mood = moods(db, dates, notesOf),
     motion = db.motion,
     keptFrom = Math.min(
       ...kept.map((k) => {
@@ -1646,8 +1845,12 @@ const Analysis = React.memo(function Analysis({ db, day }) {
         )}
         {!all.length && <p>Rate a measure on Today to start your history.</p>}
       </div>
-      {tenets.length > 0 && (
-        <div className="signals" key={"s" + period}>
+      {(hint || help.ready.length > 0 || help.waiting.length > 0) && (
+        <div className="insight" key={"i" + period}>
+          <div className="row readout-head">
+            <h2>What helps</h2>
+            <small>done days vs skipped days</small>
+          </div>
           {hint && (
             <p className="focus">
               <span>&gt; focus</span>{" "}
@@ -1655,48 +1858,119 @@ const Analysis = React.memo(function Analysis({ db, day }) {
               <i className="cursor" />
             </p>
           )}
+          {help.ready.slice(0, 3).map((h, i) => (
+            <div
+              className="help"
+              key={h.c.id + h.m.id}
+              style={{
+                "--tc": colorOf(db, h.m.tags[0] ?? UNLINKED),
+                "--i": i,
+              }}
+            >
+              <div className="help-top">
+                <span>
+                  {h.c.name} <em>→</em> {h.m.name}
+                </span>
+                <b className={h.diff >= 0 ? "up" : "down"}>
+                  {h.diff >= 0 ? "+" : "−"}
+                  {Math.abs(h.diff).toFixed(1)}
+                </b>
+              </div>
+              <div className="help-bars" aria-hidden="true">
+                <i style={{ "--w": h.with / 5 }} />
+                <i className="off" style={{ "--w": h.without / 5 }} />
+              </div>
+              <small>
+                {h.m.name} {h.with.toFixed(1)} on {h.c.name} days ·{" "}
+                {h.without.toFixed(1)} on the rest
+              </small>
+            </div>
+          ))}
+          {help.ready.length === 0 && help.waiting.length > 0 && (
+            <p className="readout-note">
+              {help.waiting[0].c.name} → {help.waiting[0].m.name}: rate{" "}
+              {help.waiting[0].m.name} on{" "}
+              {plural(help.waiting[0].need, "more day")} (done and skipped) to
+              see if it helps.
+            </p>
+          )}
+        </div>
+      )}
+      {tenets.length > 0 && (
+        <div className="signals" key={"s" + period}>
           <div className="row readout-head">
             <h2>Tenets</h2>
             <small>
-              {weeks.length > 1
-                ? fmtShort(shift(weekStart(start), 7 * shown)) +
-                  " – " +
-                  fmtShort(weekStart(day)) +
-                  " · "
-                : ""}
-              {plural(spanned, "week")}
+              {spanned > 1 ? plural(spanned, "week") + " · weekly bars" : label}
             </small>
           </div>
-          {tenets.map((t, k) => (
-            <div className="signal" key={t.id} style={{ "--tc": t.color }}>
-              <div className="signal-top">
-                <span className="signal-n">{k + 1}</span>
-                <span className="signal-name">{t.name}</span>
-                <Meter
-                  value={t.mean}
-                  color={t.color}
-                  label={`${t.name} ${t.mean == null ? "no ratings" : t.mean.toFixed(2)}`}
-                />
-                <b>
-                  <Count value={t.mean} on={motion} />
-                </b>
-              </div>
-              {spanned > 1 && t.n > 0 && (
-                <Pulse
-                  values={t.values.slice(shown)}
-                  lo={lo}
-                  hi={hi}
-                  color={t.color}
-                  label={`${t.name} weekly: ${t.values.map((v) => (v == null ? "none" : v.toFixed(1))).join(", ")}`}
-                />
-              )}
-            </div>
-          ))}
-          {spanned < 2 && (
+          <div className="tiles">
+            {tenets.map((t, k) => {
+              const tr = trend(t.values);
+              return (
+                <div
+                  className="tile"
+                  key={t.id}
+                  style={{ "--tc": t.color, "--i": k }}
+                >
+                  <div className="tile-top">
+                    <span>{t.name}</span>
+                    {tr && Math.abs(tr.change) >= 0.05 && (
+                      <small className={tr.change > 0 ? "up" : "down"}>
+                        {tr.change > 0 ? "▲" : "▼"}
+                      </small>
+                    )}
+                  </div>
+                  <b>
+                    <Count value={t.mean} on={motion} />
+                  </b>
+                  {spanned > 1 && t.n > 0 ? (
+                    <Pulse
+                      values={t.values.slice(shown)}
+                      lo={lo}
+                      hi={hi}
+                      color={t.color}
+                      label={`${t.name} weekly: ${t.values.map((v) => (v == null ? "none" : v.toFixed(1))).join(", ")}`}
+                    />
+                  ) : (
+                    <Meter
+                      value={t.mean}
+                      color={t.color}
+                      label={`${t.name} ${t.mean == null ? "no ratings" : t.mean.toFixed(2)}`}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {mood.good + mood.bad > 0 && (
+        <div className="mood" key={"m" + period}>
+          <div className="row readout-head">
+            <h2>Notes</h2>
+            <small>
+              <span className="good">{mood.good} good</span> ·{" "}
+              <span className="bad">{mood.bad} bad</span>
+            </small>
+          </div>
+          <div className="mood-bar" aria-hidden="true">
+            <i className="good" style={{ flexGrow: mood.good }} />
+            <i className="bad" style={{ flexGrow: mood.bad }} />
+          </div>
+          <div
+            className="mood-days"
+            role="img"
+            aria-label={`Notes by day: ${mood.good} good, ${mood.bad} bad`}
+          >
+            {mood.cells.map((c, i) => (
+              <i key={i} data-tone={c || undefined} style={{ "--i": i }} />
+            ))}
+          </div>
+          {mood.lift && (
             <p className="readout-note">
-              {weeks.length < 2
-                ? "Pick 30D or longer to see each week."
-                : "Weekly bars appear once you have two weeks of ratings."}
+              Days with mostly good notes average {mood.lift.good.toFixed(1)};
+              mostly bad, {mood.lift.bad.toFixed(1)}.
             </p>
           )}
         </div>
@@ -2098,6 +2372,7 @@ function App() {
   }[page];
   return (
     <div className={db.motion ? "app" : "app still"} style={cssVars(hue)}>
+      <div className="backdrop" aria-hidden="true" />
       <header>
         <div className="wrap row">
           <strong>
@@ -2174,8 +2449,14 @@ function App() {
             ) : (
               <div className="date">
                 <label>
-                  {page === "Analysis" ? "Through " : ""}
-                  {display(day)}
+                  {page === "Analysis"
+                    ? "Through " +
+                      new Date(day + "T12:00:00").toLocaleDateString("en-US", {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                      })
+                    : display(day)}
                   <input
                     aria-label="Choose date"
                     type="date"
@@ -2277,7 +2558,7 @@ function App() {
           <Library {...{ db, update, edit, type, setType }} />
         )}
         {page === "Stacks" && (
-          <Stacks {...{ db, edit, update, record, mark, modal }} />
+          <Stacks {...{ db, edit, update, record, mark, modal, day }} />
         )}
         {page === "Analysis" && <Analysis db={db} day={day} />}
         {page === "Settings" && (

@@ -2059,8 +2059,8 @@ form .row label {
   margin-bottom: 18px;
 }
 .kept-row {
-  margin-top: 10px;
-  padding: 12px 14px;
+  margin-top: 8px;
+  padding: 10px 14px;
   border: 1px solid var(--edge);
   background: #0a0f18;
   animation: enter 0.4s min(150ms, calc(var(--n) * 24ms)) both;
@@ -2110,7 +2110,7 @@ form .row label {
   outline-offset: 1px;
 }
 .kept-row p {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   font: var(--mono);
   font-size: 10px;
   letter-spacing: 0.1em;
@@ -2813,4 +2813,407 @@ label.or {
     --c2 4s ease-in-out 0.4s,
     --c3 4s ease-in-out 0.8s,
     --accent 4s ease-in-out;
+}
+
+/* ---------- dot field, carried down the page ---------- */
+/* Two drifting dot layers behind everything, brightest under the header and
+   fading out further down; cards are slightly see-through so they show. */
+.app {
+  isolation: isolate;
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #0009 45%, #0004 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #0009 45%, #0004 100%);
+}
+.backdrop::before,
+.backdrop::after {
+  content: "";
+  position: absolute;
+  inset: -60px;
+  will-change: transform;
+}
+.backdrop::before {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--c1) 55%, transparent) 0.9px,
+    transparent 1.5px
+  );
+  background-size: 22px 22px;
+  opacity: 0.32;
+  animation: dots-a 48s linear infinite;
+}
+.backdrop::after {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--c3) 60%, transparent) 1px,
+    transparent 1.7px
+  );
+  background-size: 37px 37px;
+  background-position: 11px 7px;
+  opacity: 0.22;
+  animation:
+    dots-b 70s linear infinite,
+    breathe 9s ease-in-out infinite alternate;
+}
+@keyframes dots-a {
+  to {
+    transform: translate3d(22px, -44px, 0);
+  }
+}
+@keyframes dots-b {
+  to {
+    transform: translate3d(-37px, -37px, 0);
+  }
+}
+@keyframes breathe {
+  from {
+    opacity: 0.12;
+  }
+  to {
+    opacity: 0.3;
+  }
+}
+.still .backdrop::before,
+.still .backdrop::after {
+  animation: none;
+}
+section,
+.readout,
+.signals,
+.kept,
+.tray,
+.stack {
+  background-color: color-mix(in srgb, var(--panel) 86%, transparent);
+}
+
+/* ---------- rating ripple ---------- */
+.scale.wave button:not([aria-pressed="true"]) {
+  animation: ripple 0.5s calc(var(--d) * 55ms) ease-out both;
+}
+@keyframes ripple {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(-4px);
+    border-color: var(--c1);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--c1) 45%, transparent);
+  }
+  100% {
+    transform: none;
+  }
+}
+.scale button[aria-pressed="true"] {
+  box-shadow:
+    3px 3px 0 var(--ink),
+    0 0 18px color-mix(in srgb, var(--c1) 45%, transparent);
+}
+
+/* ---------- day dial ---------- */
+.dial svg {
+  display: block;
+  width: min(100%, 320px);
+  margin: 8px auto 0;
+  overflow: visible;
+}
+.dial-track {
+  fill: none;
+  stroke: #1b2435;
+  stroke-width: 14;
+}
+.tick {
+  stroke: var(--edge);
+  stroke-width: 1.2;
+}
+.dial-hour {
+  fill: var(--mut);
+  font:
+    500 10px "IBM Plex Mono",
+    monospace;
+  text-anchor: middle;
+}
+.dial-arc {
+  fill: none;
+  stroke: var(--col);
+  stroke-width: 14;
+  opacity: 0.45;
+  stroke-dasharray: 1;
+  animation: draw 1s calc(0.2s + var(--i) * 0.15s)
+    cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.dial-arc.done {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px var(--col));
+}
+.dial-plan {
+  fill: none;
+  stroke: var(--c3);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  opacity: 0.8;
+  animation: draw 1.2s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.dial-bed circle {
+  fill: var(--bg);
+  stroke: var(--c3);
+}
+.dial-bed text {
+  fill: var(--c3);
+  font-size: 11px;
+  text-anchor: middle;
+}
+.dial-now line {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  opacity: 0.9;
+}
+.dial-now circle {
+  fill: var(--c1);
+  filter: drop-shadow(0 0 6px var(--c1));
+  animation: beat 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@keyframes beat {
+  50% {
+    transform: scale(1.5);
+  }
+}
+.dial-time {
+  fill: var(--ink);
+  font:
+    700 26px "Space Grotesk Variable",
+    sans-serif;
+  text-anchor: middle;
+  letter-spacing: -0.03em;
+}
+.dial-sub {
+  fill: var(--mut);
+  font:
+    500 10px "IBM Plex Mono",
+    monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-anchor: middle;
+}
+.dial-key {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.dial-key li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dial-key i {
+  width: 10px;
+  height: 10px;
+  background: var(--col);
+  opacity: 0.5;
+}
+.dial-key li[data-done] i {
+  opacity: 1;
+  box-shadow: 0 0 8px var(--col);
+}
+.dial-key li.plan i {
+  height: 4px;
+  background: var(--c3);
+  opacity: 0.8;
+}
+.dial-key span {
+  flex: 1;
+}
+.dial-key small {
+  font: var(--mono);
+  font-size: 11px;
+  color: var(--mut);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* ---------- analysis: glanceable cards ---------- */
+.insight,
+.mood {
+  position: relative;
+  margin-bottom: 18px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--edge);
+  background-color: color-mix(in srgb, var(--panel) 86%, transparent);
+}
+.insight .focus {
+  margin: 0 0 4px;
+}
+.help {
+  padding: 10px 0 2px;
+  border-top: 1px dashed #1e2738;
+  margin-top: 8px;
+  animation: enter 0.4s calc(var(--i) * 60ms) both;
+}
+.help-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.help-top em {
+  font-style: normal;
+  color: var(--tc);
+}
+.help-top b.up {
+  color: var(--good);
+}
+.help-top b.down {
+  color: var(--bad);
+}
+.help-bars {
+  display: grid;
+  gap: 3px;
+  margin: 8px 0 6px;
+}
+.help-bars i {
+  height: 6px;
+  width: calc(var(--w) * 100%);
+  background: var(--tc);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--tc) 45%, transparent);
+  transform-origin: left;
+  animation: widen 0.6s both;
+}
+.help-bars i.off {
+  background: color-mix(in srgb, var(--tc) 25%, #0e1420);
+  box-shadow: none;
+}
+@keyframes widen {
+  from {
+    transform: scaleX(0);
+  }
+}
+.help small,
+.mood small {
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--mut);
+}
+.mood small .good {
+  color: var(--good);
+}
+.mood small .bad {
+  color: var(--bad);
+}
+.tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.tile {
+  position: relative;
+  min-width: 0;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--edge);
+  border-top: 2px solid var(--tc);
+  background: color-mix(in srgb, var(--panel) 86%, transparent);
+  animation: enter 0.4s calc(var(--i) * 50ms) both;
+}
+.tile-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tc);
+}
+.tile-top span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-top .up {
+  color: var(--good);
+}
+.tile-top .down {
+  color: var(--bad);
+}
+.tile > b {
+  display: block;
+  margin: 6px 0 2px;
+  font:
+    700 34px/1 "Space Grotesk Variable",
+    sans-serif;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+.tile .weeks {
+  margin: 6px 0 0;
+  height: 24px;
+  gap: 2px;
+}
+.tile .meter {
+  margin-top: 8px;
+}
+.mood-bar {
+  display: flex;
+  height: 6px;
+  gap: 2px;
+  margin: 10px 0;
+}
+.mood-bar i.good {
+  background: var(--good);
+}
+.mood-bar i.bad {
+  background: var(--bad);
+}
+.mood-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8px, 1fr));
+  gap: 3px;
+}
+.mood-days i {
+  aspect-ratio: 1;
+  background: #0e1420;
+  border: 1px solid #1a2232;
+  animation: boot 0.35s min(240ms, calc(var(--i) * 4ms)) both;
+}
+.mood-days i[data-tone="good"] {
+  background: var(--good);
+  border-color: transparent;
+}
+.mood-days i[data-tone="bad"] {
+  background: var(--bad);
+  border-color: transparent;
+}
+.mood-days i[data-tone="mixed"] {
+  background: linear-gradient(135deg, var(--good) 50%, var(--bad) 50%);
+  border-color: transparent;
+}
+.still .help,
+.still .tile,
+.still .help-bars i,
+.still .mood-days i {
+  animation: none;
+}
+.tile > b .counter {
+  font: inherit;
 }

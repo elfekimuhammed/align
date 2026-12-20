@@ -593,3 +593,46 @@ test("old minute-based commitments are not counted as sessions", () => {
   };
   assert.equal(tap(db, {}, "commitment", "x", true).actual.x, 30);
 });
+
+test("what helps compares a fed measure on done and not-done days", async () => {
+  const { helps, moods } = await import("./breakdown.js");
+  const c = {
+    id: "med",
+    name: "Meditate",
+    target: 1,
+    unit: "times",
+    feeds: ["f"],
+    week: [0, 1, 2, 3, 4, 5, 6],
+    start: "2026-01-01",
+  };
+  const db = {
+    commitments: [c],
+    points: [{ id: "f", name: "Focus", tags: [] }],
+    days: {},
+  };
+  const dates = [];
+  for (let i = 1; i <= 8; i++) {
+    const d = "2026-02-0" + i;
+    dates.push(d);
+    const did = i % 2 === 0;
+    db.days[d] = { ratings: { f: did ? 4 : 2 }, actual: did ? { med: 1 } : {} };
+  }
+  const opts = { due: () => true, isDone: (c, v) => v >= c.target };
+  const r = helps(db, dates, opts);
+  assert.equal(r.ready.length, 1);
+  assert.equal(r.ready[0].with, 4);
+  assert.equal(r.ready[0].without, 2);
+  assert.equal(r.ready[0].diff, 2);
+  // Too few days: it waits and says how many it still needs.
+  const w = helps(db, dates.slice(0, 3), opts);
+  assert.equal(w.ready.length, 0);
+  assert.equal(w.waiting[0].need, 3);
+  // Notes by tone.
+  db.days["2026-02-01"].notes = [{ id: "a", at: "", text: "x", tone: "good" }];
+  db.days["2026-02-02"].notes = [{ id: "b", at: "", text: "y", tone: "bad" }];
+  const m = moods(db, dates, (row) => row?.notes || []);
+  assert.deepEqual(
+    [m.good, m.bad, m.cells[0], m.cells[1], m.cells[2]],
+    [1, 1, "good", "bad", null],
+  );
+});
