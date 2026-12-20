@@ -5,29 +5,62 @@ import { colorOf } from "./colors";
 const num = (x) => String(x + 1).padStart(2, "0");
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// A small planet: a lit sphere with faint bands, and a ring on some.
-function Planet({ color, size, ring, className = "", style }) {
+// Each tenet gets its own kind of world, in its own colour: a storm giant,
+// a cratered rock, a double-ringed planet, an ice world, a dark crescent,
+// a marbled planet, one with moons. The intro card shows a star.
+const KINDS = ["giant", "rock", "ringed", "ice", "crescent", "swirl", "moons"];
+// Tilt of each kind, and of the orbit drawn round it on the card.
+const TILT = {
+  giant: -8,
+  rock: 0,
+  ringed: -22,
+  ice: 12,
+  crescent: 0,
+  swirl: 30,
+  moons: -15,
+  star: 0,
+};
+const kindOf = (i) => KINDS[i % KINDS.length];
+
+function Planet({ color, size, kind = "giant", className = "", style }) {
+  const ring = kind === "ringed";
   return (
     <div
-      className={"planet " + className}
-      style={{ "--p": color, "--s": size + "px", ...style }}
+      className={"planet " + kind + " " + className}
+      style={{
+        "--p": color,
+        "--s": size + "px",
+        rotate: TILT[kind] + "deg",
+        ...style,
+      }}
       aria-hidden="true"
     >
       {ring && <i className="ring back" />}
-      <b />
+      {ring && <i className="ring back outer" />}
+      <b>
+        <i />
+      </b>
       {ring && <i className="ring front" />}
+      {ring && <i className="ring front outer" />}
+      {kind === "moons" && (
+        <span className="moons">
+          <i />
+          <i />
+        </span>
+      )}
     </div>
   );
 }
 
 // Where each tenet's planet sits around the card, and how big it is.
 const ORBITS = [
-  { left: "-9%", top: "9%", size: 118, ring: false },
-  { left: "74%", top: "6%", size: 74, ring: true },
-  { left: "80%", top: "72%", size: 140, ring: false },
-  { left: "-7%", top: "76%", size: 92, ring: true },
-  { left: "44%", top: "91%", size: 56, ring: false },
-  { left: "60%", top: "-3%", size: 44, ring: false },
+  { left: "-9%", top: "9%", size: 118 },
+  { left: "72%", top: "6%", size: 70 },
+  { left: "80%", top: "72%", size: 140 },
+  { left: "-7%", top: "76%", size: 92 },
+  { left: "44%", top: "91%", size: 56 },
+  { left: "60%", top: "-3%", size: 44 },
+  { left: "88%", top: "38%", size: 38 },
 ];
 
 // Stars, drawn once as box-shadows on two tiny elements that twinkle.
@@ -88,7 +121,7 @@ export function Affirm({ db, colors, close, checkIn }) {
             key={x.id}
             color={colorOf(db, x.id)}
             size={ORBITS[i].size}
-            ring={ORBITS[i].ring}
+            kind={kindOf(i)}
             className={
               done || i + 1 === shown ? "lit" : i + 1 < shown ? "seen" : ""
             }
@@ -116,8 +149,7 @@ export function Affirm({ db, colors, close, checkIn }) {
                 </small>
               </div>
               <div className="card-sky">
-                <i className="orbit" />
-                <Planet color={colors[0]} size={124} ring />
+                <Planet color={colors[0]} size={110} kind="star" />
               </div>
               <h2>{db.persona || "Read slowly"}</h2>
               <p>Let each one land.</p>
@@ -130,12 +162,11 @@ export function Affirm({ db, colors, close, checkIn }) {
                 <small>of {num(n - 1)}</small>
               </div>
               <div className="card-sky">
-                <i className="orbit" />
-                <Planet
-                  color={tone}
-                  size={130}
-                  ring={ORBITS[(shown - 1) % ORBITS.length].ring}
+                <i
+                  className="orbit"
+                  style={{ rotate: TILT[kindOf(shown - 1)] * 2 + "deg" }}
                 />
+                <Planet color={tone} size={130} kind={kindOf(shown - 1)} />
               </div>
               <h2>{t.name}</h2>
               {t.detail && <p>“{t.detail}”</p>}
@@ -150,7 +181,11 @@ export function Affirm({ db, colors, close, checkIn }) {
               <ul>
                 {tenets.map((x, i) => (
                   <li key={x.id} style={{ "--k": i }}>
-                    <Planet color={colorOf(db, x.id)} size={26} />
+                    <Planet
+                      color={colorOf(db, x.id)}
+                      size={28}
+                      kind={kindOf(i)}
+                    />
                     <span>
                       <b>{x.name}</b>
                       {x.detail && <em>{x.detail}</em>}
