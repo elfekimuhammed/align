@@ -4342,9 +4342,6 @@ form .hint {
 .trend-line {
   transition: opacity 0.25s;
 }
-.trend-line.dim {
-  opacity: 0.16;
-}
 .trend-line .glow {
   fill: none;
   stroke: var(--lc);
@@ -4398,8 +4395,19 @@ form .hint {
   background: var(--lc);
   box-shadow: 0 0 6px var(--lc);
 }
-.legend-item[aria-pressed="true"] {
-  border-color: var(--lc);
+.legend-item {
+  transition:
+    opacity 0.2s,
+    color 0.2s;
+}
+.legend-item[aria-pressed="false"] {
+  opacity: 0.45;
+  color: var(--mut);
+  text-decoration: line-through;
+}
+.legend-item[aria-pressed="false"] i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--lc);
 }
 
 /* Commitments & stacks: a punch card, a cell per day. */

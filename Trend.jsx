@@ -25,12 +25,36 @@ const W = 340,
   PAD = { l: 18, r: 10, t: 12, b: 22 };
 
 // Measures as one multi-line trend chart. No numbers per point: the lines
-// show direction. Tap a name in the legend to bring its line forward.
+// show direction. Tap a name in the legend to hide or show its line; the
+// scale refits to what is left. The choice is kept on this device.
+const HIDDEN = "align.trend.hidden";
+const readHidden = () => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(HIDDEN)) || []);
+  } catch {
+    return new Set();
+  }
+};
 export function TrendChart({ data, colors, label, fmt }) {
-  const [focus, setFocus] = useState(null);
-  const { days, lines } = data;
-  if (!lines.length) return null;
+  const [hidden, setHidden] = useState(readHidden);
+  const { days, lines: every } = data;
+  if (!every.length) return null;
+  const lines = every.filter((l) => !hidden.has(l.id)),
+    toggle = (id) => {
+      const next = new Set(hidden);
+      if (next.has(id)) next.delete(id);
+      // Keep at least one line on the chart.
+      else if (lines.length > 1) next.add(id);
+      else return;
+      setHidden(next);
+      try {
+        localStorage.setItem(HIDDEN, JSON.stringify([...next]));
+      } catch {
+        /* private mode: the choice lasts until the app closes */
+      }
+    };
   const all = lines.flatMap((l) => l.points.map((p) => p[1]));
+  if (!all.length) all.push(1, 5);
   // Fit the scale to the data, at least one point wide, inside 1-5.
   let lo = Math.min(...all),
     hi = Math.max(...all);
@@ -48,12 +72,6 @@ export function TrendChart({ data, colors, label, fmt }) {
     bottom = H - PAD.b;
   const mid2 = Math.round(lo + hi) / 2,
     grid = mid2 > lo && mid2 < hi ? [lo, mid2, hi] : [lo, hi];
-  const order = focus
-    ? [
-        ...lines.filter((l) => l.id !== focus),
-        lines.find((l) => l.id === focus),
-      ]
-    : lines;
   return (
     <figure className="trend">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
@@ -71,15 +89,14 @@ export function TrendChart({ data, colors, label, fmt }) {
             </text>
           </g>
         ))}
-        {order.map((l) => {
+        {lines.map((l) => {
           const pts = l.points.map(([i, v]) => [x(i), y(v)]),
             d = smooth(pts, PAD.t, bottom),
-            dim = focus && focus !== l.id,
             last = pts[pts.length - 1];
           return (
             <g
               key={l.id}
-              className={dim ? "trend-line dim" : "trend-line"}
+              className="trend-line"
               style={{ "--lc": colors[l.id] }}
             >
               {d && <path d={d} className="glow" />}
@@ -100,13 +117,13 @@ export function TrendChart({ data, colors, label, fmt }) {
         </text>
       </svg>
       <figcaption className="legend-row">
-        {lines.map((l) => (
+        {every.map((l) => (
           <button
             key={l.id}
             className="legend-item"
-            aria-pressed={focus === l.id}
+            aria-pressed={!hidden.has(l.id)}
             style={{ "--lc": colors[l.id] }}
-            onClick={() => setFocus(focus === l.id ? null : l.id)}
+            onClick={() => toggle(l.id)}
           >
             <i aria-hidden="true" />
             {l.name}
