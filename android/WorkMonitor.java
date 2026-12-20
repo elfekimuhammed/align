@@ -7,7 +7,11 @@ import android.net.wifi.*;
 import android.os.*;
 import java.time.*;
 
+// Work Wi-Fi time. Android tells the service the moment Wi-Fi connects or
+// drops, so it only needs a slow check (every 15 minutes) as a backstop,
+// not a wake-up every minute.
 public final class WorkMonitor extends Service {
+    static final long POLL = 15 * 60000, GAP = 16 * 60000;
     static volatile boolean running;
     static volatile String status = "Stopped";
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -19,7 +23,7 @@ public final class WorkMonitor extends Service {
         public void run() {
             if (!running) return;
             sample();
-            timer.postDelayed(this, 60000);
+            timer.postDelayed(this, POLL);
         }
     };
 
@@ -94,8 +98,13 @@ public final class WorkMonitor extends Service {
             String first = "first:" + day;
             if (!data.contains(first)) editor.putLong(first, now);
             editor.putLong("last:" + day, now);
-            // Only credit consecutive matches. Do not fill gaps during sleep or outages.
-            if (matched && now > last && now - last <= 120000) {
+        }
+        // Credit the time since the last check when the last check was at work:
+        // still there, or just left (a drop is reported the moment it happens).
+        // Gaps longer than two checks (phone asleep, service stopped) are not
+        // filled in.
+        if (matched || here) {
+            if (matched && now > last && now - last <= GAP) {
                 long midnight = day.atStartOfDay(zone).toInstant().toEpochMilli();
                 long start = Math.max(last, midnight);
                 String key = "work:" + day;

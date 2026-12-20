@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="12" android:versionName="0.8.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="13" android:versionName="0.8.3">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -51,6 +51,12 @@
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_tenet_info"/>
+    </receiver>
+    <receiver android:name=".CheckWidget" android:exported="true" android:label="ALIGN check">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_check_info"/>
     </receiver>
     <receiver android:name=".WidgetTap" android:exported="false"/>
     <service android:name=".WorkMonitor" android:exported="false" android:foregroundServiceType="location"/>

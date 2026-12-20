@@ -18,10 +18,9 @@ export function useTracking(set) {
     if (!native?.refreshSignals) return;
     window.refreshAlign = refresh;
     window.receiveSignals = ({ days, ...state }) => {
+      // Same content keeps the same object, so nothing re-renders.
       show((prev) =>
-        prev && Object.keys(state).every((k) => state[k] === prev[k])
-          ? prev
-          : state,
+        prev && JSON.stringify(prev) === JSON.stringify(state) ? prev : state,
       );
       if (!days) return;
       set((db) => {
@@ -112,8 +111,10 @@ export function TrackingSettings({ status: s }) {
           </>
         )}
         <p>
-          Sampling gaps are excluded. Restart after a reboot or if Android stops
-          the service.
+          This is the only part of ALIGN that runs in the background, with a
+          notification you can stop from. It hears the moment Wi-Fi connects or
+          drops and otherwise checks every 15 minutes. Gaps longer than that are
+          left out. Restart after a reboot or if Android stops the service.
         </p>
       </article>
       <article>
@@ -123,10 +124,13 @@ export function TrackingSettings({ status: s }) {
         ) : (
           <>
             <p>
-              Enable Usage Access for ALIGN, then turn on import. ALIGN reads up
-              to seven days of interactive screen and lock events on refresh.
-              Only daily totals are saved. No app names or screen contents are
-              stored.
+              Enable Usage Access for ALIGN, then turn on import. Android keeps
+              this history itself; nothing of ALIGN runs in the background for
+              it. ALIGN reads up to seven days of screen and lock events while
+              it's open, and widgets read today's unlocks when they refresh
+              (about every 30 minutes). Only daily totals are saved, plus
+              today's unlock times while the app is open. No app names or screen
+              contents are stored.
             </p>
             <div className="choices">
               <button onClick={() => native.tracking("access", "")}>

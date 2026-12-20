@@ -16,7 +16,7 @@ import {
   score,
   avg,
 } from "./model.js";
-import { manual } from "./rules.js";
+import { manual, evaluate, confirm, timed } from "./rules.js";
 import { colorOf } from "./colors.js";
 
 const MAX = 6;
@@ -30,7 +30,32 @@ const ratingsIn = (db, days, ids) =>
 
 // The extra widgets: week score, rate a measure, the stack in progress and a
 // tenet to read. `plan` is { left, startBy } from the app's day plan.
-export function widgetExtras(db, day, plan = {}) {
+// Ask-first links, as yes/no questions for the widgets. A link the app
+// already found ready is marked ready; for "phone unlocked" and "work Wi-Fi"
+// links the widget checks the phone itself, so the question can show up
+// without opening ALIGN.
+function asks(db, day, phone) {
+  return (db.rules || [])
+    .filter((r) => !r.auto && !r.paused)
+    .map((r) => ({ r, e: evaluate(db, day, r, phone) }))
+    .filter(
+      ({ r, e }) =>
+        e.state === "Ready" ||
+        (timed(r.source) &&
+          ["Waiting", "Connect in Settings"].includes(e.state)),
+    )
+    .slice(0, 4)
+    .map(({ r, e }) => ({
+      id: r.id,
+      name: e.name.split(" / ").pop(),
+      source: timed(r.source) ? r.source : "",
+      ...(r.window ? { from: r.window.from, to: r.window.to } : {}),
+      ready: e.state === "Ready",
+      reason: e.reason,
+    }));
+}
+
+export function widgetExtras(db, day, plan = {}, phone = null) {
   const live = (x) => !x.archived,
     from = weekStart(day),
     days = [],
@@ -82,6 +107,7 @@ export function widgetExtras(db, day, plan = {}) {
       tenets: tenets.map((t) => ({ ...t, mean: r2(t.mean) })),
     },
     plan: { left: plan.left || 0, startBy: plan.startBy || "" },
+    asks: asks(db, day, phone),
     rates: pts.map((p) => ({
       id: p.id,
       name: p.name,
@@ -113,7 +139,7 @@ export function widgetExtras(db, day, plan = {}) {
   };
 }
 
-export function widgetState(db, day, plan) {
+export function widgetState(db, day, plan, phone) {
   const row = db.days[day] || {};
   const items = [];
   for (const c of db.commitments) {
@@ -146,12 +172,13 @@ export function widgetState(db, day, plan) {
     day,
     name: db.name || "",
     items: items.slice(0, MAX).map(({ settled, ...x }) => x),
-    ...widgetExtras(db, day, plan),
+    ...widgetExtras(db, day, plan, phone),
   };
 }
 
 // One queued tap: { k: "c" | "s", id, day, done, t } (t = tap time, ms),
-// a rating { k: "r", id, day, v } or a habit tick { k: "t", id, stack, day, done }.
+// a rating { k: "r", id, day, v }, a habit tick { k: "t", id, stack, day, done }
+// or an answer to a link's question { k: "a", id, day, yes, reason }.
 export function applyWidget(db, e) {
   if (!e || typeof e.id !== "string" || !/^\d{4}-\d\d-\d\d$/.test(e.day))
     return db;
@@ -160,6 +187,7 @@ export function applyWidget(db, e) {
     const row = db.days[e.day] || {};
     return manual(db, e.day, { ratings: { ...row.ratings, [e.id]: e.v } });
   }
+  if (e.k === "a") return confirm(db, e.day, e.id, !e.yes, e.reason);
   if (e.k === "t") {
     const s = db.stacks.find((x) => x.id === e.stack);
     if (!s || !s.steps.some((x) => x.id === e.id)) return db;

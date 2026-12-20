@@ -2,10 +2,45 @@ import { due, tap, logDone, stepOf, stepDone } from "./model.js";
 
 export const sensors = {
   first: "Work Wi-Fi detected",
+  wake: "Phone unlocked",
   work: "Work Wi-Fi minutes",
   screen: "Screen minutes",
   unlocks: "Unlocks",
 };
+// Triggers that happen at a moment, which a link can limit to a time of day
+// ("Phone unlocked between 6:00 and 8:00").
+export const timed = (source) => source === "first" || source === "wake";
+export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const minsOf = (hhmm) => +hhmm.slice(0, 2) * 60 + +hhmm.slice(3);
+export const inWindow = (m, w) => {
+  if (!w) return true;
+  const a = minsOf(w.from),
+    b = minsOf(w.to);
+  // A window may run past midnight (22:00 to 02:00).
+  return a <= b ? m >= a && m <= b : m >= a || m <= b;
+};
+export const clock = (m) =>
+  new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+export const windowText = (w) =>
+  w ? " between " + clock(minsOf(w.from)) + " and " + clock(minsOf(w.to)) : "";
+const minuteOf = (t) => {
+  const d = new Date(t);
+  return d.getHours() * 60 + d.getMinutes();
+};
+// When a timed trigger happened today, in minutes after midnight, or null.
+// Unlocks come from the phone as a list of minutes, so the first one inside
+// the window counts even if the phone was unlocked earlier in the night.
+function moment(row, rule, phone, day) {
+  if (rule.source === "first") {
+    const t = row.signals?.first;
+    return t ? minuteOf(t) : null;
+  }
+  const times = phone?.unlockTimes?.[day] || [];
+  return times.find((m) => inWindow(m, rule.window)) ?? null;
+}
 export function activities(db) {
   return [
     ...db.commitments
@@ -33,18 +68,24 @@ export function evaluate(db, day, rule, phone) {
       : choice,
     step = list.find((x) => x.id === rule.source && x.field === "done");
   const { source, min } = rule;
+  const at = timed(source) ? moment(row, rule, phone, day) : null;
   const title = step
     ? "Finish " + step.label
-    : source === "first"
-      ? sensors.first
+    : timed(source)
+      ? sensors[source] + windowText(rule.window)
       : (sensors[source] || "Missing habit") + " ≥ " + min;
   const name = choice?.label || "Missing activity";
   const amount = step
     ? stepDone(db, row, step)
-    : (row.corrections?.[source] ?? row.signals?.[source]);
-  const reason =
-    step || source === "first"
-      ? title
+    : timed(source)
+      ? at
+      : (row.corrections?.[source] ?? row.signals?.[source]);
+  const reason = step
+    ? title
+    : timed(source)
+      ? at == null
+        ? title
+        : sensors[source] + " at " + clock(at)
       : title + " · observed " + (amount ?? "—");
   const receipt = row.actions?.[rule.id];
   let state;
@@ -71,7 +112,12 @@ export function evaluate(db, day, rule, phone) {
       : phone?.screen && phone?.access)
   )
     state = "Connect in Settings";
-  else if (step ? !amount : amount == null || amount < min) state = "Waiting";
+  else if (timed(source) && at != null && !inWindow(at, rule.window))
+    state = "Outside the time today";
+  else if (
+    step ? !amount : timed(source) ? at == null : amount == null || amount < min
+  )
+    state = "Waiting";
   else state = "Ready";
   return { state, name, title, reason, target };
 }
@@ -110,6 +156,33 @@ export function decide(db, d, id, phone, skip = false) {
     reason,
     target: target.id,
     field,
+    state: skip ? "Skipped" : "Completed",
+  };
+  row.actions = { ...row.actions, [id]: receipt };
+  return skip ? write(db, d, row) : applyCompletion(db, d, row, receipt, true);
+}
+// A yes or skip from the widget's question. The phone already showed the
+// trigger, so this trusts the answer instead of re-reading phone signals,
+// and only acts if nothing was decided or logged for that link today.
+export function confirm(db, d, id, skip, reason) {
+  const rule = db.rules?.find((r) => r.id === id);
+  if (!rule || rule.paused || rule.auto) return db;
+  const row = { ...db.days[d] },
+    { name, title, target } = evaluate(db, d, rule, {
+      running: true,
+      screen: true,
+      access: true,
+    });
+  if (!target || row.actions?.[id]) return db;
+  if (row[target.field]?.[target.id] != null) return db;
+  if (target.field === "actual" && !due(target, d)) return db;
+  const receipt = {
+    name,
+    reason:
+      (typeof reason === "string" && reason ? reason.slice(0, 80) : title) +
+      " · on widget",
+    target: target.id,
+    field: target.field,
     state: skip ? "Skipped" : "Completed",
   };
   row.actions = { ...row.actions, [id]: receipt };

@@ -133,7 +133,11 @@ export function validate(db) {
         typeof r.auto === "boolean" &&
         typeof r.paused === "boolean" &&
         Number.isInteger(r.min) &&
-        r.min > 0,
+        r.min > 0 &&
+        (r.window == null ||
+          (record(r.window) &&
+            /^([01]\d|2[0-3]):[0-5]\d$/.test(r.window.from) &&
+            /^([01]\d|2[0-3]):[0-5]\d$/.test(r.window.to))),
     ) &&
     (db.rules == null || Array.isArray(db.rules)) &&
     (db.log == null || list(db.log, logEntry)) &&
