@@ -61,7 +61,7 @@ Builds are signed with `android/align.p12` (password `android`), which is kept i
 
 - **Tenets** are why. **Measures** are how a day felt, rated 1–5 (Energy, Focus, Stress, Happiness), each linked to tenets. **Commitments** are what you do; a commitment can feed measures, and it then takes their tenets, so the link is set once. **Stacks** are routines of habits; a habit can be one of your commitments.
 - Analysis shows each tenet's average rating and, beside it, how much of its commitments you kept.
-- A stack runs every day unless given weekdays. A commitment that is a habit in one of today's stacks is ticked inside that stack on Today, and not listed again among commitments.
+- A stack runs every day unless given weekdays. A commitment can also be a habit in a stack; on Today it is listed among commitments and inside the stack, and ticking it in either place ticks both.
 - A "times a week" commitment is planned on the days you do it. In What helps, rest days after the weekly quota is met don't count as skipped.
 - The day turns over at 4 am, so a rating or tick after midnight lands on the day you are still living. Widgets follow the same rule.
 

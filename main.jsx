@@ -34,7 +34,6 @@ import {
   dayOf,
   ROLLOVER,
   stackDue,
-  inStack,
   syncTenets,
   shift,
   score,
@@ -903,10 +902,10 @@ function Today({
     ),
     ratings = record.ratings || {},
     rated = measures.filter((x) => score(ratings[x.id])).length;
-  // A commitment that is a habit in one of today's stacks is ticked there.
+  // Commitments always list here; one that is also a habit in a stack
+  // ticks in both places at once.
   const commitments = db.commitments.filter(
-    (c) =>
-      (due(c, day) || record.actual?.[c.id] != null) && !inStack(db, c, day),
+    (c) => due(c, day) || record.actual?.[c.id] != null,
   );
   // Planned time: what's due today, and what of it is still open.
   const plan = planItems(db, day, record).map((x) => [x.total, x.left]),

@@ -97,11 +97,16 @@ try {
   await page.getByText("✓ Stack done").waitFor();
   await click("Undo Exercise");
   await click("Today");
-  // Exercise is a habit in the stack now, so Today ticks it there, once.
-  await page.getByRole("button", { name: "Done: Exercise" }).waitFor();
-  assert.equal(await page.getByText("0 of 4 this week").count(), 0);
-  await click("Done: Exercise");
-  await page.getByRole("button", { name: "Undo Exercise" }).waitFor();
+  // Exercise stays among commitments and is a habit in the stack too:
+  // ticking it in one place ticks the other.
+  await page.getByText("0 of 4 this week").waitFor();
+  await page.locator(".commit h3", { hasText: "Exercise" }).waitFor();
+  await page.locator(".habit", { hasText: "Exercise" }).click();
+  // Done in the stack, so the commitment is done too (it moves to the tray).
+  await page
+    .locator('.habit[aria-pressed="true"]', { hasText: "Exercise" })
+    .waitFor();
+  assert.ok((await page.getByLabel("Undo Exercise").count()) > 0);
   await page.reload();
   await click("Analysis");
   await page.locator(".hud-big b", { hasText: "5.00" }).waitFor();
