@@ -48,7 +48,7 @@ try {
     await page.locator(".affirm-tap").click();
   }
   await dialog.getByText("I remain eager to learn and understand.").waitFor();
-  assert.equal(await dialog.locator(".aff-all li").count(), 4);
+  assert.equal(await dialog.locator(".card.all li").count(), 4);
   await click("Start check-in");
   await click("Stress 5");
   await click("Mood Skip");

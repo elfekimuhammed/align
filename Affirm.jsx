@@ -5,28 +5,53 @@ import { colorOf } from "./colors";
 const num = (x) => String(x + 1).padStart(2, "0");
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Letters (or words) as spans, each with its index for a staggered entrance.
-const split = (text, by) =>
-  (by === "word" ? text.split(/(\s+)/) : [...text]).map((x, i) =>
-    /^\s+$/.test(x) ? (
-      x
-    ) : (
-      <span key={i} style={{ "--i": i }}>
-        {x}
-      </span>
-    ),
+// A small planet: a lit sphere with faint bands, and a ring on some.
+function Planet({ color, size, ring, className = "", style }) {
+  return (
+    <div
+      className={"planet " + className}
+      style={{ "--p": color, "--s": size + "px", ...style }}
+      aria-hidden="true"
+    >
+      {ring && <i className="ring back" />}
+      <b />
+      {ring && <i className="ring front" />}
+    </div>
   );
+}
 
-// One tenet at a time, full screen, in its own colour: the dot field turns
-// to that colour, the name assembles letter by letter and its line follows
-// word by word. After the last one, all of them stand together.
+// Where each tenet's planet sits around the card, and how big it is.
+const ORBITS = [
+  { left: "-9%", top: "9%", size: 118, ring: false },
+  { left: "74%", top: "6%", size: 74, ring: true },
+  { left: "80%", top: "72%", size: 140, ring: false },
+  { left: "-7%", top: "76%", size: 92, ring: true },
+  { left: "44%", top: "91%", size: 56, ring: false },
+  { left: "60%", top: "-3%", size: 44, ring: false },
+];
+
+// Stars, drawn once as box-shadows on two tiny elements that twinkle.
+const STARS = [0, 1].map((layer) => {
+  let seed = 7 + layer * 31;
+  const r = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  return Array.from(
+    { length: 60 },
+    () =>
+      `${(r() * 100).toFixed(1)}vw ${(r() * 100).toFixed(1)}vh 0 ${
+        r() > 0.85 ? 1 : 0
+      }px rgba(233,238,247,${(0.25 + r() * 0.6).toFixed(2)})`,
+  ).join(",");
+});
+
+// A deck of cards, one per tenet, held up among its planets. Each tenet is
+// a planet in its own colour; the card shows the current one up close.
 export function Affirm({ db, colors, close, checkIn }) {
   const tenets = db.tenets.filter((t) => !t.archived),
     n = tenets.length,
     [shown, setShown] = useState(0),
     done = shown > n,
     t = shown > 0 && !done ? tenets[shown - 1] : null,
-    tone = t ? colorOf(db, t.id) : null,
+    tone = t ? colorOf(db, t.id) : colors[0],
     motion = db.motion && !still();
   const advance = () => {
     if (done) return;
@@ -52,76 +77,110 @@ export function Affirm({ db, colors, close, checkIn }) {
       role="dialog"
       aria-modal="true"
       aria-label="Affirmations"
-      style={{ "--tone": tone || colors[0] }}
+      style={{ "--tone": tone }}
     >
-      <Field
-        colors={tone ? [tone, colors[1], tone] : colors}
-        motion={db.motion}
-      />
-      <div className="aff-glow" aria-hidden="true" />
+      <div className="space" aria-hidden="true">
+        {STARS.map((s, i) => (
+          <i key={i} className={"stars s" + i} style={{ boxShadow: s }} />
+        ))}
+        {tenets.slice(0, ORBITS.length).map((x, i) => (
+          <Planet
+            key={x.id}
+            color={colorOf(db, x.id)}
+            size={ORBITS[i].size}
+            ring={ORBITS[i].ring}
+            className={
+              done || i + 1 === shown ? "lit" : i + 1 < shown ? "seen" : ""
+            }
+            style={{ left: ORBITS[i].left, top: ORBITS[i].top, "--k": i }}
+          />
+        ))}
+      </div>
       <div className="affirm-top">
         <small>{db.name || "ALIGN"} · Affirmations</small>
         <button aria-label="Close affirmations" onClick={close}>
           ✕
         </button>
       </div>
-      <ol className="aff-rail" aria-hidden="true">
-        {tenets.map((x, i) => (
-          <li
-            key={x.id}
-            data-at={i + 1 === shown ? "now" : i + 1 < shown ? "past" : ""}
-            style={{ "--c": colorOf(db, x.id) }}
-          />
-        ))}
-      </ol>
-      <div className="aff-stage" onClick={advance}>
-        {shown === 0 && (
-          <div className="aff-slide aff-intro" key="intro">
-            <small>
-              {n} tenet{n === 1 ? "" : "s"} · read slowly
-            </small>
-            <h2>{split(db.persona || "Let each one land.", "word")}</h2>
-          </div>
-        )}
-        {t && (
-          <div className="aff-slide" key={t.id}>
-            <b className="aff-num" aria-hidden="true">
-              {num(shown - 1)}
-            </b>
-            <small>
-              Tenet {num(shown - 1)} / {num(n - 1)}
-            </small>
-            <h2 aria-label={t.name}>{split(t.name)}</h2>
-            <i className="aff-rule" aria-hidden="true" />
-            {t.detail && (
-              <p style={{ "--d": [...t.name].length }}>
-                {split(t.detail, "word")}
-              </p>
-            )}
-          </div>
-        )}
-        {done && (
-          <div className="aff-slide aff-all" key="all">
-            <small>All together</small>
-            <ul>
+      <div className="deck" onClick={advance}>
+        {!done && shown < n && <div className="card behind" />}
+        {!done && shown < n - 1 && <div className="card behind two" />}
+        <div className={"card" + (done ? " all" : "")} key={shown}>
+          <i className="sheen" aria-hidden="true" />
+          {shown === 0 && (
+            <>
+              <div className="card-head">
+                <small>Your tenets</small>
+                <small>
+                  {n} tenet{n === 1 ? "" : "s"}
+                </small>
+              </div>
+              <div className="card-sky">
+                <i className="orbit" />
+                <Planet color={colors[0]} size={124} ring />
+              </div>
+              <h2>{db.persona || "Read slowly"}</h2>
+              <p>Let each one land.</p>
+            </>
+          )}
+          {t && (
+            <>
+              <div className="card-head">
+                <small style={{ color: tone }}>Tenet {num(shown - 1)}</small>
+                <small>of {num(n - 1)}</small>
+              </div>
+              <div className="card-sky">
+                <i className="orbit" />
+                <Planet
+                  color={tone}
+                  size={130}
+                  ring={ORBITS[(shown - 1) % ORBITS.length].ring}
+                />
+              </div>
+              <h2>{t.name}</h2>
+              {t.detail && <p>“{t.detail}”</p>}
+            </>
+          )}
+          {done && (
+            <>
+              <div className="card-head">
+                <small>All together</small>
+                <small>{num(n - 1)}</small>
+              </div>
+              <ul>
+                {tenets.map((x, i) => (
+                  <li key={x.id} style={{ "--k": i }}>
+                    <Planet color={colorOf(db, x.id)} size={26} />
+                    <span>
+                      <b>{x.name}</b>
+                      {x.detail && <em>{x.detail}</em>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <button
+                className="primary"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  checkIn();
+                }}
+              >
+                Start check-in
+              </button>
+            </>
+          )}
+          {!done && (
+            <div className="card-dots" aria-hidden="true">
               {tenets.map((x, i) => (
-                <li key={x.id} style={{ "--c": colorOf(db, x.id), "--k": i }}>
-                  <b>{x.name}</b>
-                  {x.detail && <span>{x.detail}</span>}
-                </li>
+                <i
+                  key={x.id}
+                  className={i + 1 === shown ? "on" : ""}
+                  style={{ "--c": colorOf(db, x.id) }}
+                />
               ))}
-            </ul>
-            <button
-              className="primary"
-              onClick={(e) => {
-                e.stopPropagation();
-                checkIn();
-              }}
-            >
-              Start check-in
-            </button>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </div>
       {!done && (
         <>
