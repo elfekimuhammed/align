@@ -730,24 +730,6 @@ function Today({
       {started < 4 && !core && !db.setupHidden && (
         <Setup db={db} edit={edit} nav={nav} hide={hideSetup} />
       )}
-      {(() => {
-        // Started yesterday but midnight came first: offer to finish it.
-        if (day !== today) return null;
-        const y = shift(today, -1),
-          row = db.days[y],
-          live = db.points.filter(active),
-          n = live.filter((m) => score(row?.ratings?.[m.id])).length;
-        if (!row || !n || n >= live.length) return null;
-        return (
-          <button className="yesterday" onClick={() => pick(y)}>
-            <small>
-              Yesterday · {n} of {live.length} rated
-            </small>
-            <b>Finish yesterday</b>
-            <i aria-hidden="true">→</i>
-          </button>
-        );
-      })()}
       {planned > 0 && (
         <div className={late ? "budget late" : "budget"}>
           <div className="row">
@@ -1083,17 +1065,25 @@ function Notes({ db, day, record, patch, modal, pick, today }) {
           minute: "2-digit",
         })
       : "";
-  function save() {
+  // tone: "good" (green) or "bad" (pink).
+  function save(tone) {
     const text = draft.trim();
     if (!text) return;
     patch({
       notes: [
         ...(record.notes || []),
-        { id: uid(), at: new Date().toISOString(), text },
+        { id: uid(), at: new Date().toISOString(), text, tone },
       ],
     });
     setDraft("");
   }
+  // Tapping a note's tone flips it, in case you picked the wrong one.
+  const flip = (n) =>
+    patch({
+      notes: record.notes.map((x) =>
+        x.id === n.id ? { ...x, tone: x.tone === "good" ? "bad" : "good" } : x,
+      ),
+    });
   function remove(n) {
     if (!confirm("Delete this note?")) return;
     if (n.id === "note") patch({ note: "" });
@@ -1102,8 +1092,21 @@ function Notes({ db, day, record, patch, modal, pick, today }) {
   const stack = (items, del) => (
     <ol className="notes">
       {items.map((n, i) => (
-        <li key={n.id} style={{ "--i": i }}>
-          <small>{time(n.at) || "Earlier"}</small>
+        <li key={n.id} style={{ "--i": i }} data-tone={n.tone}>
+          {del && n.tone ? (
+            <button
+              className="note-tone"
+              aria-label={"Mark as " + (n.tone === "good" ? "bad" : "good")}
+              onClick={() => flip(n)}
+            >
+              {time(n.at)} · {n.tone}
+            </button>
+          ) : (
+            <small>
+              {time(n.at) || "Earlier"}
+              {n.tone ? " · " + n.tone : ""}
+            </small>
+          )}
           <p>{n.text}</p>
           {del && (
             <button
@@ -1160,13 +1163,22 @@ function Notes({ db, day, record, patch, modal, pick, today }) {
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
       />
-      <button
-        className="chip go note-save"
-        disabled={!draft.trim()}
-        onClick={save}
-      >
-        Save note
-      </button>
+      <div className="note-save">
+        <button
+          className="chip good"
+          disabled={!draft.trim()}
+          onClick={() => save("good")}
+        >
+          + Good
+        </button>
+        <button
+          className="chip bad"
+          disabled={!draft.trim()}
+          onClick={() => save("bad")}
+        >
+          − Bad
+        </button>
+      </div>
     </Panel>
   );
 }

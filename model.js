@@ -166,7 +166,8 @@ export function validate(db) {
                 record(n) &&
                 typeof n.id === "string" &&
                 typeof n.at === "string" &&
-                typeof n.text === "string",
+                typeof n.text === "string" &&
+                (n.tone == null || ["good", "bad"].includes(n.tone)),
             ))) &&
         record(v.ratings ?? {}) &&
         Object.values(v.ratings ?? {}).every((x) => score(x) || x === 0) &&
