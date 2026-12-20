@@ -2401,9 +2401,13 @@ label.or {
 }
 
 /* ---------- page title glitch ---------- */
-/* A short split on navigation, then the text stays still. */
+/* Titles arrive with a long RGB-split slice glitch, then break up again in
+   double bursts every few seconds. */
 .hero h1.glitch {
   position: relative;
+  animation:
+    decode 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    jolt 5s 2.2s steps(1) infinite;
 }
 .glitch::before,
 .glitch::after {
@@ -2415,36 +2419,130 @@ label.or {
 }
 .glitch::before {
   color: var(--c1);
-  animation: split-in 0.22s steps(1) both;
+  animation:
+    split-in 2.2s steps(1) both,
+    split-idle 5s 2.2s steps(1) infinite;
 }
 .glitch::after {
   color: var(--c3);
-  animation: split-in 0.22s 0.03s steps(1) both;
+  animation:
+    split-in 2.2s 0.08s steps(1) both reverse,
+    split-idle 5s 2.28s steps(1) infinite reverse;
 }
 @keyframes split-in {
   0% {
     clip-path: inset(8% 0 62% 0);
-    transform: translate(-9px, 0);
+    transform: translate(-10px, 0);
+  }
+  7% {
+    clip-path: inset(56% 0 18% 0);
+    transform: translate(8px, 0);
   }
   14% {
-    clip-path: inset(56% 0 18% 0);
-    transform: translate(7px, 0);
+    clip-path: inset(30% 0 44% 0);
+    transform: translate(-6px, 0);
+  }
+  21% {
+    clip-path: inset(72% 0 4% 0);
+    transform: translate(5px, 0);
   }
   28% {
-    clip-path: inset(30% 0 44% 0);
-    transform: translate(-5px, 0);
+    clip-path: inset(2% 0 82% 0);
+    transform: translate(-7px, 0);
+  }
+  35% {
+    clip-path: inset(44% 0 30% 0);
+    transform: translate(9px, 0);
   }
   42% {
-    clip-path: inset(72% 0 4% 0);
-    transform: translate(4px, 0);
+    clip-path: inset(100% 0 0 0);
   }
-  56% {
-    clip-path: inset(2% 0 82% 0);
+  50% {
+    clip-path: inset(18% 0 58% 0);
+    transform: translate(-4px, 0);
+  }
+  57% {
+    clip-path: inset(62% 0 12% 0);
+    transform: translate(6px, 0);
+  }
+  64% {
+    clip-path: inset(36% 0 40% 0);
     transform: translate(-3px, 0);
   }
-  70%,
+  72% {
+    clip-path: inset(80% 0 2% 0);
+    transform: translate(2px, 0);
+  }
+  80%,
   100% {
     clip-path: inset(100% 0 0 0);
+    transform: none;
+  }
+}
+/* two bursts in each 5 s cycle: a long one, a pause, then a short echo */
+@keyframes split-idle {
+  0% {
+    clip-path: inset(40% 0 38% 0);
+    transform: translate(-7px, 0);
+  }
+  2% {
+    clip-path: inset(12% 0 70% 0);
+    transform: translate(6px, 0);
+  }
+  4% {
+    clip-path: inset(66% 0 10% 0);
+    transform: translate(-4px, 0);
+  }
+  6% {
+    clip-path: inset(24% 0 52% 0);
+    transform: translate(8px, 0);
+  }
+  8% {
+    clip-path: inset(84% 0 0 0);
+    transform: translate(-3px, 0);
+  }
+  10% {
+    clip-path: inset(100% 0 0 0);
+    transform: none;
+  }
+  16% {
+    clip-path: inset(50% 0 26% 0);
+    transform: translate(5px, 0);
+  }
+  18% {
+    clip-path: inset(6% 0 76% 0);
+    transform: translate(-6px, 0);
+  }
+  20%,
+  100% {
+    clip-path: inset(100% 0 0 0);
+    transform: none;
+  }
+}
+@keyframes jolt {
+  0% {
+    transform: translate(-3px, 1px) skewX(-6deg);
+  }
+  2% {
+    transform: translate(3px, -1px) skewX(4deg);
+  }
+  4% {
+    transform: translate(-2px, 0) skewX(-2deg);
+  }
+  6% {
+    transform: translate(2px, 1px);
+  }
+  8% {
+    transform: none;
+  }
+  16% {
+    transform: translate(2px, 0) skewX(3deg);
+  }
+  18% {
+    transform: translate(-1px, 0);
+  }
+  20%,
+  100% {
     transform: none;
   }
 }
@@ -2545,4 +2643,156 @@ label.or {
 }
 .stack .ghost.add + .chip.all {
   margin-top: 10px;
+}
+/* one fewer session, for commitments done several times a day */
+.commit > .ghost.minus {
+  min-width: 40px;
+  min-height: 44px;
+  margin-right: -4px;
+  font-size: 16px;
+}
+
+/* ---------- day stepping ---------- */
+.day-step {
+  display: inline-flex;
+  gap: 6px;
+}
+.day-step .ghost {
+  min-width: 36px;
+  min-height: 32px;
+  padding: 2px 10px;
+  font-size: 16px;
+}
+.yesterday {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  text-align: left;
+  gap: 2px 12px;
+  border: 1px solid var(--c1);
+  background: color-mix(in srgb, var(--c1) 8%, var(--panel));
+  color: var(--ink);
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  white-space: normal;
+  animation: enter 0.4s both;
+}
+.yesterday small {
+  color: var(--mut);
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.yesterday b {
+  grid-row: 2;
+  font: 600 17px var(--sans, inherit);
+  font-family: inherit;
+  letter-spacing: 0;
+}
+.yesterday i {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: center;
+  font-style: normal;
+  color: var(--c1);
+  font-size: 20px;
+}
+
+/* ---------- notes ---------- */
+.notes {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--edge);
+}
+.notes li {
+  position: relative;
+  padding: 2px 36px 14px 0;
+  animation: enter 0.3s calc(var(--i) * 40ms) both;
+}
+.notes li::before {
+  content: "";
+  position: absolute;
+  left: -18.5px;
+  top: 6px;
+  width: 8px;
+  height: 8px;
+  background: var(--c1);
+  box-shadow: 0 0 8px var(--c1);
+}
+.notes small {
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c1);
+}
+.notes p {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+.notes .note-x {
+  position: absolute;
+  right: 0;
+  top: 0;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0;
+  font-size: 15px;
+  color: var(--mut);
+}
+.note-save {
+  margin-top: 10px;
+  width: 100%;
+}
+.notes-all {
+  max-height: 60dvh;
+  overflow: auto;
+  margin-top: 12px;
+}
+.notes-all section {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0 0 18px;
+}
+.note-day {
+  color: var(--c1);
+  font-size: 12px;
+  padding: 4px 0;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---------- live palette ---------- */
+/* Registered colours can be animated, so a new gradient fades in over a few
+   seconds; everything built from them (gradients, glows, text) follows. */
+@property --c1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8fd3ff;
+}
+@property --c2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4aa8ff;
+}
+@property --c3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7b8cff;
+}
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8fd3ff;
+}
+.app {
+  transition:
+    --c1 4s ease-in-out,
+    --c2 4s ease-in-out 0.4s,
+    --c3 4s ease-in-out 0.8s,
+    --accent 4s ease-in-out;
 }

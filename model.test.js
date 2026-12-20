@@ -544,3 +544,52 @@ test("a linked weekly habit uses the commitment log and never chains", () => {
   assert.equal(reverted.days[day].done[stack.id], false);
   assert.equal(reverted.days[day].done.alias, false);
 });
+
+test("a commitment done twice a day closes one stack per session", () => {
+  const db = {
+    commitments: [
+      { id: "med", name: "Meditate", target: 2, unit: "times", minutes: 5 },
+    ],
+    stacks: [
+      {
+        id: "am",
+        name: "Morning",
+        steps: [{ id: "a", name: "Meditate", minutes: 0, ref: "med" }],
+      },
+      {
+        id: "pm",
+        name: "Evening",
+        steps: [{ id: "p", name: "Meditate", minutes: 0, ref: "med" }],
+      },
+    ],
+  };
+  // Tick it in the evening stack: only that stack closes, one session counted.
+  let r = tap(db, {}, "step", "p", true, "pm");
+  assert.equal(r.actual.med, 1);
+  assert.equal(r.done.pm, true);
+  assert.ok(!r.done.am);
+  assert.deepEqual(r.events.map((e) => e.kind + ":" + e.id).sort(), [
+    "commitment:med",
+    "stack:pm",
+  ]);
+  // Done on Today closes the next open stack (Morning), and completes it.
+  r = tap(db, r, "commitment", "med", true);
+  assert.equal(r.actual.med, 2);
+  assert.equal(r.done.am, true);
+  // Undo from Today reopens the last one closed, one session at a time.
+  r = tap(db, r, "commitment", "med", false);
+  assert.equal(r.actual.med, 1);
+  assert.equal(r.done.pm, false);
+  assert.equal(r.done.am, true);
+  // Done all on a stack whose habit is already ticked doesn't count it twice.
+  r = tap(db, r, "stack", "am", true);
+  assert.equal(r.actual.med, 1);
+});
+
+test("old minute-based commitments are not counted as sessions", () => {
+  const db = {
+    commitments: [{ id: "x", name: "Run", target: 30, unit: "min" }],
+    stacks: [],
+  };
+  assert.equal(tap(db, {}, "commitment", "x", true).actual.x, 30);
+});

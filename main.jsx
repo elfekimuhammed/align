@@ -39,6 +39,8 @@ import {
   stepOf,
   stepDone,
   stackDone,
+  several,
+  notesOf,
   tap,
   nextHue,
   migrate,
@@ -61,9 +63,10 @@ const num = (x) => String(x + 1).padStart(2, "0");
 const often = (c) =>
   c.perWeek
     ? c.perWeek + "× a week"
-    : c.week.length === 7
-      ? "Daily"
-      : days.filter((_, i) => c.week.includes(i)).join(" ");
+    : (c.week.length === 7
+        ? "Daily"
+        : days.filter((_, i) => c.week.includes(i)).join(" ")) +
+      (several(c) ? " · " + c.target + "× a day" : "");
 const withTime = (text, m) => (m ? text + " · ~" + fmtMin(m) : text);
 // "22:00" minus 90 minutes, shown in the phone's own clock format.
 const clockAt = (hhmm, minus = 0) => {
@@ -336,6 +339,7 @@ function Editor({ type, item, db, save, close }) {
                         : {
                             week: [0, 1, 2, 3, 4, 5, 6],
                             perWeek: x.perWeek || 3,
+                            ...(x.unit === "times" ? { target: 1 } : {}),
                           },
                   )
                 }
@@ -380,7 +384,34 @@ function Editor({ type, item, db, save, close }) {
               </button>
             </div>
           )}
-          <label>Takes about · optional</label>
+          {freq !== "week" && x.unit === "times" && (
+            <>
+              <label>Times a day</label>
+              <div className="stepper" role="group" aria-label="Times a day">
+                <button
+                  type="button"
+                  aria-label="Fewer times a day"
+                  disabled={x.target <= 1}
+                  onClick={() => change({ target: x.target - 1 })}
+                >
+                  −
+                </button>
+                <b>{x.target}×</b>
+                <button
+                  type="button"
+                  aria-label="More times a day"
+                  disabled={x.target >= 6}
+                  onClick={() => change({ target: x.target + 1 })}
+                >
+                  +
+                </button>
+              </div>
+            </>
+          )}
+          <label>
+            Takes about{x.target > 1 && freq !== "week" ? " each time" : ""} ·
+            optional
+          </label>
           <div className="choices durations">
             {[0, 15, 30, 45, 60, 90].map((m) => (
               <button
@@ -625,6 +656,8 @@ function Today({
   nav,
   affirm,
   hideSetup,
+  pick,
+  today,
 }) {
   const [just, flash] = useState(null);
   const flashTimer = useRef();
@@ -653,13 +686,22 @@ function Today({
   // Planned time: what's due today, and what of it is still open.
   const metWeek = (c) => c.perWeek && weekCount(db, c, day) >= c.perWeek,
     plan = [
+      // [planned minutes, minutes still open]
       ...commitments
         .filter((c) => !metWeek(c) || isDone(c, record.actual?.[c.id]))
-        .map((c) => [c.minutes || 0, isDone(c, record.actual?.[c.id])]),
-      ...db.stacks.map((st) => [stackMinutes(st), stackDone(db, record, st)]),
+        .map((c) => {
+          const m = c.minutes || 0;
+          if (!several(c)) return [m, isDone(c, record.actual?.[c.id]) ? 0 : m];
+          const n = Math.min(c.target, record.actual?.[c.id] || 0);
+          return [m * c.target, m * (c.target - n)];
+        }),
+      ...db.stacks.map((st) => {
+        const m = stackMinutes(st);
+        return [m, stackDone(db, record, st) ? 0 : m];
+      }),
     ].filter(([m]) => m > 0),
     planned = plan.reduce((t, [m]) => t + m, 0),
-    left = plan.reduce((t, [m, d]) => t + (d ? 0 : m), 0),
+    left = plan.reduce((t, [, l]) => t + l, 0),
     ends = day === dateKey() && db.dayEnds ? clockAt(db.dayEnds) : null,
     startBy = ends && left ? clockAt(db.dayEnds, left) : null,
     late = startBy && new Date() > startBy;
@@ -688,6 +730,24 @@ function Today({
       {started < 4 && !core && !db.setupHidden && (
         <Setup db={db} edit={edit} nav={nav} hide={hideSetup} />
       )}
+      {(() => {
+        // Started yesterday but midnight came first: offer to finish it.
+        if (day !== today) return null;
+        const y = shift(today, -1),
+          row = db.days[y],
+          live = db.points.filter(active),
+          n = live.filter((m) => score(row?.ratings?.[m.id])).length;
+        if (!row || !n || n >= live.length) return null;
+        return (
+          <button className="yesterday" onClick={() => pick(y)}>
+            <small>
+              Yesterday · {n} of {live.length} rated
+            </small>
+            <b>Finish yesterday</b>
+            <i aria-hidden="true">→</i>
+          </button>
+        );
+      })()}
       {planned > 0 && (
         <div className={late ? "budget late" : "budget"}>
           <div className="row">
@@ -739,7 +799,8 @@ function Today({
               ),
               trayS = db.stacks.filter((st) => !openS.includes(st));
             const commitRow = (c, tray) => {
-              const { done, count, met } = cState(c);
+              const { done, count, met } = cState(c),
+                sessions = record.actual?.[c.id] || 0;
               return (
                 <article
                   className={
@@ -763,10 +824,23 @@ function Today({
                                   ? " · extra"
                                   : " · met"
                                 : "")
-                          : often(c),
+                          : several(c) && !done
+                            ? sessions + " of " + c.target + " today"
+                            : often(c),
                         c.minutes,
                       )}
                     </small>
+                    {several(c) && !c.perWeek && (
+                      <span className="quota" aria-hidden="true">
+                        {Array.from({ length: c.target }, (_, i) => (
+                          <i
+                            key={i}
+                            data-on={i < sessions || undefined}
+                            style={{ "--k": i }}
+                          />
+                        ))}
+                      </span>
+                    )}
                     {c.perWeek && (
                       <span className="quota" aria-hidden="true">
                         {Array.from(
@@ -783,6 +857,15 @@ function Today({
                       </span>
                     )}
                   </div>
+                  {several(c) && !done && sessions > 0 && (
+                    <button
+                      className="ghost minus"
+                      aria-label={"Undo one " + c.name}
+                      onClick={() => mark("commitment", c.id, false)}
+                    >
+                      −
+                    </button>
+                  )}
                   <button
                     className={
                       tray && done ? "ghost" : done ? "chip" : "chip go"
@@ -962,14 +1045,7 @@ function Today({
             )}
           </Panel>
           <DailySignals key={day} {...{ record, patch, status }} />
-          <Panel title="Reflection">
-            <textarea
-              aria-label="Reflection"
-              placeholder="What helped today? What would you change?"
-              value={record.note || ""}
-              onChange={(e) => patch({ note: e.target.value })}
-            />
-          </Panel>
+          <Notes {...{ db, day, record, patch, modal, pick, today }} />
         </div>
         <div>
           <Panel
@@ -994,6 +1070,104 @@ function Today({
         </div>
       </div>
     </>
+  );
+}
+// Notes: save as many as you like through the day; each keeps its time.
+function Notes({ db, day, record, patch, modal, pick, today }) {
+  const [draft, setDraft] = useState("");
+  const list = notesOf(record);
+  const time = (at) =>
+    at
+      ? new Date(at).toLocaleTimeString(undefined, {
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "";
+  function save() {
+    const text = draft.trim();
+    if (!text) return;
+    patch({
+      notes: [
+        ...(record.notes || []),
+        { id: uid(), at: new Date().toISOString(), text },
+      ],
+    });
+    setDraft("");
+  }
+  function remove(n) {
+    if (!confirm("Delete this note?")) return;
+    if (n.id === "note") patch({ note: "" });
+    else patch({ notes: record.notes.filter((x) => x.id !== n.id) });
+  }
+  const stack = (items, del) => (
+    <ol className="notes">
+      {items.map((n, i) => (
+        <li key={n.id} style={{ "--i": i }}>
+          <small>{time(n.at) || "Earlier"}</small>
+          <p>{n.text}</p>
+          {del && (
+            <button
+              className="ghost note-x"
+              aria-label="Delete note"
+              onClick={() => remove(n)}
+            >
+              ×
+            </button>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+  function all() {
+    const days = Object.keys(db.days)
+      .filter((d) => notesOf(db.days[d]).length)
+      .sort()
+      .reverse();
+    modal(
+      <div>
+        <h2>All notes</h2>
+        {!days.length && <p>No notes yet.</p>}
+        <div className="notes-all">
+          {days.map((d) => (
+            <section key={d}>
+              <button
+                className="note-day"
+                onClick={() => {
+                  pick(d === today ? "" : d);
+                  modal(null);
+                }}
+              >
+                {display(d)} →
+              </button>
+              {stack(notesOf(db.days[d]))}
+            </section>
+          ))}
+        </div>
+        <div className="row footer">
+          <button type="button" onClick={() => modal(null)}>
+            Close
+          </button>
+        </div>
+      </div>,
+    );
+  }
+  return (
+    <Panel title="Notes" action={<button onClick={all}>All notes</button>}>
+      {list.length > 0 && stack(list, true)}
+      <textarea
+        aria-label="New note"
+        placeholder="A thought, what helped, what you'd change…"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <button
+        className="chip go note-save"
+        disabled={!draft.trim()}
+        onClick={save}
+      >
+        Save note
+      </button>
+    </Panel>
   );
 }
 function Stacks({ db, edit, update, record, mark, modal }) {
@@ -1680,8 +1854,8 @@ function Settings({ status, db, update, replace, hue }) {
       <TrackingSettings status={status} />
       <Panel title="Appearance">
         <p>
-          Random picks a new colour gradient every time ALIGN opens. Tap the
-          logo to shuffle. Current: {hue}.
+          Random fades to a new colour gradient every 40 seconds while you use
+          ALIGN. Tap the logo to shuffle now. Current: {hue}.
         </p>
         <div className="swatches">
           {[[RANDOM], ...PALETTES].map(([name, colors]) => (
@@ -1765,6 +1939,15 @@ function App() {
     [err, warn] = useState(false),
     [randomHue, setRandomHue] = useState(() => pickIndex()),
     [affirming, setAffirming] = useState(false);
+  // On Random, drift to a new gradient every 40 seconds while the app is open.
+  const drifting = (db?.palette ?? RANDOM) === RANDOM && !!db?.motion;
+  useEffect(() => {
+    if (!drifting) return;
+    const id = setInterval(() => {
+      if (!document.hidden) setRandomHue((i) => pickIndex(i));
+    }, 40000);
+    return () => clearInterval(id);
+  }, [drifting]);
   useEffect(() => {
     const tick = () => {
       if (!document.hidden) clock(dateKey());
@@ -1993,6 +2176,26 @@ function App() {
                     }}
                   />
                 </label>
+                <span className="day-step">
+                  <button
+                    className="ghost"
+                    aria-label="Previous day"
+                    onClick={() => select(shift(day, -1))}
+                  >
+                    ‹
+                  </button>
+                  <button
+                    className="ghost"
+                    aria-label="Next day"
+                    disabled={day >= today}
+                    onClick={() => {
+                      const next = shift(day, 1);
+                      select(next >= today ? "" : next);
+                    }}
+                  >
+                    ›
+                  </button>
+                </span>
                 {selected && <button onClick={() => select("")}>Today</button>}
               </div>
             )}
@@ -2053,6 +2256,8 @@ function App() {
               nav: go,
               affirm: () => setAffirming(true),
               hideSetup: () => update("setupHidden", true),
+              pick: select,
+              today,
             }}
           />
         )}

@@ -159,6 +159,15 @@ export function validate(db) {
               Object.values(o).every((n) => Number.isSafeInteger(n) && n >= 0)),
         ) &&
         typeof (v.note ?? "") === "string" &&
+        (v.notes == null ||
+          (Array.isArray(v.notes) &&
+            v.notes.every(
+              (n) =>
+                record(n) &&
+                typeof n.id === "string" &&
+                typeof n.at === "string" &&
+                typeof n.text === "string",
+            ))) &&
         record(v.ratings ?? {}) &&
         Object.values(v.ratings ?? {}).every((x) => score(x) || x === 0) &&
         record(v.actual ?? {}) &&
@@ -212,10 +221,14 @@ export function stepOf(db, x) {
 // stack's own habits (what the day's plan adds on top of commitments).
 export const stackMinutes = (s, db) =>
   s.steps.reduce((sum, x) => sum + ((db ? stepOf(db, x) : x).minutes || 0), 0);
-// A linked habit is done exactly when its commitment is.
+// A commitment done several times a day ("times", target > 1) counts sessions.
+export const several = (c) => !!c && c.unit === "times" && c.target > 1;
+// A linked habit is done when its commitment is; for a commitment done
+// several times a day, each habit is one session and keeps its own tick.
 export function stepDone(db, row, x) {
   const c = x.ref && db.commitments.find((y) => y.id === x.ref);
-  return c ? isDone(c, row.actual?.[c.id]) : !!row.done?.[x.id];
+  if (!c || several(c)) return !!row.done?.[x.id];
+  return isDone(c, row.actual?.[c.id]);
 }
 // A stack with habits is done when all of them are.
 export const stackDone = (db, row, s) =>
@@ -229,17 +242,38 @@ export function tap(db, row, kind, id, done, stackId) {
   const actual = { ...row.actual },
     marks = { ...row.done },
     touched = new Set();
-  const commit = (cid) => {
+  const linked = (cid) =>
+    db.stacks.flatMap((s) =>
+      s.steps.filter((x) => x.ref === cid).map((x) => [s, x]),
+    );
+  // fromStep: the tap was on one linked habit, which is already marked.
+  const commit = (cid, fromStep) => {
     const c = db.commitments.find((y) => y.id === cid);
     if (!c) return;
-    if (done) actual[cid] = c.target;
+    if (!several(c)) {
+      if (done) actual[cid] = c.target;
+      else delete actual[cid];
+      for (const [s, x] of linked(cid)) {
+        marks[x.id] = done;
+        touched.add(s);
+      }
+      return;
+    }
+    // One session more or less.
+    const n = Math.max(0, (actual[cid] || 0) + (done ? 1 : -1));
+    if (n) actual[cid] = n;
     else delete actual[cid];
-    for (const s of db.stacks)
-      for (const x of s.steps)
-        if (x.ref === cid) {
-          marks[x.id] = done;
-          touched.add(s);
-        }
+    if (fromStep) return;
+    // From Today or the widget: close the next open habit for it, or reopen
+    // the last one closed, so each session closes one stack.
+    const list = linked(cid),
+      pick = done
+        ? list.find(([, x]) => !marks[x.id])
+        : list.reverse().find(([, x]) => marks[x.id]);
+    if (pick) {
+      marks[pick[1].id] = done;
+      touched.add(pick[0]);
+    }
   };
   if (kind === "commitment") commit(id);
   else {
@@ -250,8 +284,17 @@ export function tap(db, row, kind, id, done, stackId) {
     if (kind === "stack") marks[s.id] = done;
     touched.add(s);
     for (const x of steps) {
-      marks[x.id] = done;
-      if (x.ref) commit(x.ref);
+      const c = x.ref && db.commitments.find((y) => y.id === x.ref);
+      if (several(c)) {
+        // Count a session only when this habit's tick actually changes.
+        if (!!marks[x.id] !== done) {
+          marks[x.id] = done;
+          commit(x.ref, true);
+        }
+      } else {
+        marks[x.id] = done;
+        if (c) commit(x.ref);
+      }
     }
   }
   for (const s of touched)
@@ -261,10 +304,16 @@ export function tap(db, row, kind, id, done, stackId) {
       );
   const events = [];
   for (const c of db.commitments) {
-    const was = isDone(c, row.actual?.[c.id]),
-      now = isDone(c, actual[c.id]);
-    if (was !== now)
-      events.push({ kind: "commitment", id: c.id, name: c.name, done: now });
+    const was = row.actual?.[c.id] || 0,
+      now = actual[c.id] || 0;
+    // Each session of a several-a-day commitment is logged.
+    if (several(c) ? was !== now : isDone(c, was) !== isDone(c, now))
+      events.push({
+        kind: "commitment",
+        id: c.id,
+        name: c.name,
+        done: several(c) ? now > was : isDone(c, now),
+      });
   }
   for (const s of db.stacks)
     if (stackDone(db, row, s) !== stackDone(db, { actual, done: marks }, s))
@@ -314,6 +363,12 @@ export const scheduled = (c, d) =>
 // Weekly quotas ("3 times a week") are due every day until the week's count is met.
 export const live = (c, d) => d >= c.start && (!c.archived || d < c.archived);
 export const due = (c, d) => (c.perWeek ? live(c, d) : scheduled(c, d));
+// A day's notes, oldest first. The single reflection from earlier versions
+// comes first, without a time.
+export const notesOf = (row) => [
+  ...(row?.note?.trim() ? [{ id: "note", at: "", text: row.note }] : []),
+  ...(row?.notes || []),
+];
 export const isDone = (c, v) => Number.isFinite(v) && v >= c.target;
 // Weeks start on Monday.
 export function weekStart(day) {

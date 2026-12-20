@@ -61,9 +61,14 @@ export default function Field({ colors, motion, paused = false }) {
       ctx.clearRect(0, 0, width, height);
       const sh = 0.5 + 0.5 * Math.sin(t * 0.06);
       const g = ctx.createLinearGradient(-width * sh, 0, width * (2 - sh), 0);
-      colors
-        .concat(colors[0])
-        .forEach((c, i) => g.addColorStop(i / colors.length, c));
+      // Read the live palette, so a colour change fades in here too.
+      const css = getComputedStyle(cv),
+        live = ["--c1", "--c2", "--c3"].map(
+          (k, i) => css.getPropertyValue(k).trim() || colors[i],
+        );
+      live
+        .concat(live[0])
+        .forEach((c, i) => g.addColorStop(i / live.length, c));
       ctx.fillStyle = g;
       for (const p of points) {
         const offset = p.X - 1.5 - Math.sin(p.d + t * 0.05) * 3.5;
