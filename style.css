@@ -4288,7 +4288,8 @@ form .hint {
   border-top: 2px solid var(--tc);
   box-shadow: 0 -6px 18px -6px var(--tc);
   transform-origin: bottom;
-  animation: col-rise 0.7s calc(var(--i) * 90ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: col-rise 0.7s calc(var(--i) * 90ms) cubic-bezier(0.2, 0.8, 0.2, 1)
+    both;
 }
 .kept-line {
   height: 3px;

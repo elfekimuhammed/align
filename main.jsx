@@ -22,7 +22,7 @@ import "./style.css";
 import Field from "./Field";
 import { colorOf, UNLINKED, SERIES } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
-import { Meter, Pulse, Count, focus, trend } from "./Signals";
+import { Meter, Count, focus, trend } from "./Signals";
 import {
   breakdown,
   segments,
@@ -2530,8 +2530,9 @@ function App() {
         (t, x) => t + x.left,
         0,
       ),
-      payload = JSON.stringify(
-        widgetState(
+      hue = resolve(db.palette ?? RANDOM, randomHue),
+      payload = JSON.stringify({
+        ...widgetState(
           db,
           today,
           {
@@ -2541,11 +2542,14 @@ function App() {
           },
           status,
         ),
-      );
+        // The widgets wear the app's current palette.
+        palette: PALETTES.indexOf(hue),
+        colors: hue[1],
+      });
     if (lastWidget.current === payload) return;
     window.AlignNative.widget(payload);
     lastWidget.current = payload;
-  }, [db, today, status]);
+  }, [db, today, status, randomHue]);
   useEffect(() => {
     window.alignWidgetSync = () => {
       let queue = [];
