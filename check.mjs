@@ -39,6 +39,7 @@ try {
   await click("Begin");
   await dialog
     .getByText("I see possibilities rather than limitations.")
+    .first()
     .waitFor();
   for (let i = 0; i < 6; i++) {
     if (
