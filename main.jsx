@@ -15,9 +15,7 @@ import React, {
   startTransition,
 } from "react";
 import { createRoot } from "react-dom/client";
-import "@fontsource-variable/space-grotesk/index.css";
-import "@fontsource/ibm-plex-mono/latin-500.css";
-import "@fontsource/ibm-plex-mono/latin-600.css";
+import "./fonts.css";
 import "./style.css";
 import Field from "./Field";
 import { colorOf, UNLINKED, SERIES } from "./colors";
@@ -2530,7 +2528,12 @@ function App() {
         (t, x) => t + x.left,
         0,
       ),
-      hue = resolve(db.palette ?? RANDOM, randomHue),
+      // On Random the app drifts every 40 s; the widgets take one palette a
+      // day instead, so they aren't redrawn each time it moves.
+      hue = resolve(
+        db.palette ?? RANDOM,
+        Math.floor(Date.parse(today + "T12:00:00Z") / 864e5) % PALETTES.length,
+      ),
       payload = JSON.stringify({
         ...widgetState(
           db,
@@ -2549,7 +2552,7 @@ function App() {
     if (lastWidget.current === payload) return;
     window.AlignNative.widget(payload);
     lastWidget.current = payload;
-  }, [db, today, status, randomHue]);
+  }, [db, today, status]);
   useEffect(() => {
     window.alignWidgetSync = () => {
       let queue = [];
