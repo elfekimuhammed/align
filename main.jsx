@@ -139,6 +139,20 @@ function useLivePalette(colors, motion) {
 // Page title. It tears into three slices that jump sideways with an RGB
 // split as it arrives, then once more at a random moment every 15 to 20
 // seconds. Nothing animates in between.
+// Visited pages stay mounted but hidden: switching back replays the built
+// page instead of rebuilding it, and display:none keeps hidden pages out of
+// style and layout work while the colours drift.
+function Keep({ on, children }) {
+  const last = useRef(null);
+  if (on) last.current = children;
+  if (last.current === null) return null;
+  return (
+    <div className="keep" hidden={!on}>
+      {last.current}
+    </div>
+  );
+}
+
 function Glitch({ children, motion: on }) {
   const [phase, setPhase] = useState("in"),
     motion = on && !matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -166,14 +180,20 @@ function Glitch({ children, motion: on }) {
       }}
     >
       <span className="g-base">{children}</span>
-      {/* The torn copies exist only while a glitch plays. */}
+      {/* The colour ghosts and torn copies exist only while a glitch plays. */}
       {motion &&
-        phase !== "idle" &&
-        [0, 1, 2, 3, 4].map((i) => (
-          <span key={i} className={"g-slice g" + i} aria-hidden="true">
-            {children}
-          </span>
-        ))}
+        phase !== "idle" && [
+          ...["r", "b"].map((c) => (
+            <span key={c} className={"g-ghost g-" + c} aria-hidden="true">
+              {children}
+            </span>
+          )),
+          ...[0, 1, 2, 3, 4].map((i) => (
+            <span key={i} className={"g-slice g" + i} aria-hidden="true">
+              {children}
+            </span>
+          )),
+        ]}
     </h1>
   );
 }
@@ -2414,16 +2434,21 @@ function App() {
         0,
       ),
       payload = JSON.stringify(
-        widgetState(db, today, {
-          left,
-          startBy:
-            db.dayEnds && left ? fmtClock(clockAt(db.dayEnds, left)) : "",
-        }),
+        widgetState(
+          db,
+          today,
+          {
+            left,
+            startBy:
+              db.dayEnds && left ? fmtClock(clockAt(db.dayEnds, left)) : "",
+          },
+          status,
+        ),
       );
     if (lastWidget.current === payload) return;
     window.AlignNative.widget(payload);
     lastWidget.current = payload;
-  }, [db, today]);
+  }, [db, today, status]);
   useEffect(() => {
     window.alignWidgetSync = () => {
       let queue = [];
@@ -2694,7 +2719,7 @@ function App() {
             </button>
           </section>
         )}
-        {view === "Today" && (
+        <Keep on={view === "Today"}>
           <Today
             key={day}
             {...{
@@ -2714,15 +2739,17 @@ function App() {
               today,
             }}
           />
-        )}
-        {view === "Library" && (
+        </Keep>
+        <Keep on={view === "Library"}>
           <Library {...{ db, update, edit, type, setType }} />
-        )}
-        {view === "Stacks" && (
+        </Keep>
+        <Keep on={view === "Stacks"}>
           <Stacks {...{ db, edit, update, record, mark, modal, day }} />
-        )}
-        {view === "Analysis" && <Analysis db={db} day={day} />}
-        {view === "Settings" && (
+        </Keep>
+        <Keep on={view === "Analysis"}>
+          <Analysis db={db} day={day} />
+        </Keep>
+        <Keep on={view === "Settings"}>
           <Settings
             status={status}
             db={db}
@@ -2730,7 +2757,7 @@ function App() {
             replace={set}
             hue={hue[0]}
           />
-        )}
+        </Keep>
       </main>
       {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}
       {affirming && (

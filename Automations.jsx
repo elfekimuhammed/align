@@ -1,6 +1,15 @@
 import React, { useState } from "react";
 import { uid } from "./model";
-import { activities, evaluate, decide, undo, sensors } from "./rules";
+import {
+  activities,
+  evaluate,
+  decide,
+  undo,
+  sensors,
+  timed,
+  windowText,
+  HHMM,
+} from "./rules";
 
 function Builder({ db, existing, save, close }) {
   const list = activities(db),
@@ -31,7 +40,15 @@ function Builder({ db, existing, save, close }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (target && source) save({ ...r, min: numeric ? Number(r.min) : 1 });
+        const window =
+          timed(r.source) &&
+          r.window &&
+          HHMM.test(r.window.from) &&
+          HHMM.test(r.window.to)
+            ? r.window
+            : undefined;
+        if (target && source)
+          save({ ...r, min: numeric ? Number(r.min) : 1, window });
       }}
     >
       <h2>{existing ? "Edit link" : "Link an activity"}</h2>
@@ -61,6 +78,60 @@ function Builder({ db, existing, save, close }) {
           </optgroup>
         </select>
       </label>
+      {timed(r.source) && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!r.window}
+              onChange={(e) =>
+                change({
+                  window: e.target.checked
+                    ? { from: "06:00", to: "08:00" }
+                    : undefined,
+                })
+              }
+            />
+            Only between certain times
+          </label>
+          {r.window && (
+            <div className="row window">
+              <label>
+                From
+                <input
+                  type="time"
+                  required
+                  value={r.window.from}
+                  onChange={(e) =>
+                    change({ window: { ...r.window, from: e.target.value } })
+                  }
+                />
+              </label>
+              <label>
+                To
+                <input
+                  type="time"
+                  required
+                  value={r.window.to}
+                  onChange={(e) =>
+                    change({ window: { ...r.window, to: e.target.value } })
+                  }
+                />
+              </label>
+            </div>
+          )}
+          {r.source === "wake" && (
+            <p className="hint">
+              {r.window
+                ? "Your first unlock inside this window counts, even if you unlocked earlier in the night."
+                : "Your first unlock of the day counts."}{" "}
+              Needs Screen time and unlocks on in Settings. Nothing runs in the
+              background: ALIGN reads Android's own unlock history when you open
+              it, and widgets check every 30 minutes.
+            </p>
+          )}
+        </>
+      )}
       {numeric && (
         <label>
           Reaches at least
@@ -101,14 +172,15 @@ function Builder({ db, existing, save, close }) {
           value={r.auto ? "auto" : "ask"}
           onChange={(e) => change({ auto: e.target.value === "auto" })}
         >
-          <option value="ask">Ask me first</option>
+          <option value="ask">Ask me first (also on the widget)</option>
           <option value="auto">Complete automatically</option>
         </select>
       </label>
       {target && source && (
         <p>
           {source}
-          {numeric ? " reaches " + r.min : ""} will{" "}
+          {numeric ? " reaches " + r.min : ""}
+          {timed(r.source) ? windowText(r.window) : ""} will{" "}
           {r.auto ? "complete" : "suggest completing"} {target.label}.{" "}
           {target.field === "actual" ? "This records the full target. " : ""}
           Today's existing signals count. Only link signals you trust.
@@ -161,14 +233,17 @@ export default function Automations({ db, set, status, day, go, modal }) {
           </div>
           <p>
             Link a phone signal or a habit you check off to another activity.
-            Rules run for today while ALIGN is open and on return.
+            Links run for today while ALIGN is open and when you come back to
+            it. Ask-first links also show as a yes/no question on the ALIGN
+            check and board widgets.
           </p>
           {!items.length && (
             <article>
               <h3>Try a morning shortcut</h3>
               <p>
-                When you join work Wi-Fi, suggest marking Work done. Or link
-                your Yoga habit to an exercise commitment.
+                When your phone is first unlocked between 6 and 8 am, ask
+                whether Wake up is done. Or link your Yoga habit to an exercise
+                commitment.
               </p>
             </article>
           )}

@@ -81,7 +81,7 @@ test("habit order remains stable after moving a step", () => {
   assert.deepEqual(reorder(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
 });
 
-import { decide, manual, runRules, undo, evaluate } from "./rules.js";
+import { decide, manual, runRules, undo, evaluate, inWindow } from "./rules.js";
 test("approval is explicit, undo is idempotent and manual progress wins", () => {
   const day = "2026-12-19",
     db = sample(),
@@ -694,4 +694,85 @@ test("widget layouts only use views a home-screen widget allows", async () => {
         `${f} looks up ${name}${dynamic ? "<n>" : ""}`,
       );
   }
+});
+test("time windows, unlock triggers and widget answers", () => {
+  const w = { from: "06:00", to: "08:00" },
+    late = { from: "22:00", to: "02:00" };
+  assert.ok(inWindow(6 * 60, w) && inWindow(8 * 60, w));
+  assert.ok(!inWindow(5 * 60 + 59, w) && !inWindow(9 * 60, w));
+  assert.ok(inWindow(23 * 60, late) && inWindow(60, late));
+  assert.ok(!inWindow(12 * 60, late));
+  assert.ok(inWindow(12 * 60, undefined));
+
+  const day = "2026-12-19",
+    db = sample();
+  db.commitments = [
+    {
+      id: "wake",
+      name: "Wake up",
+      target: 1,
+      unit: "x",
+      tags: [],
+      week: [6],
+      start: day,
+    },
+  ];
+  const rule = {
+    id: "morning",
+    source: "wake",
+    min: 1,
+    auto: false,
+    paused: false,
+    target: "wake",
+    window: w,
+  };
+  db.rules = [rule];
+  assert.ok(validate(db));
+  assert.ok(
+    !validate({ ...db, rules: [{ ...rule, window: { from: "6", to: "8" } }] }),
+  );
+  const phone = (times) => ({
+    running: true,
+    screen: true,
+    access: true,
+    unlockTimes: { [day]: times },
+  });
+  // An unlock at 5:10 doesn't count; the first one inside the window does.
+  assert.equal(evaluate(db, day, rule, phone([310])).state, "Waiting");
+  const ready = evaluate(db, day, rule, phone([310, 402]));
+  assert.equal(ready.state, "Ready");
+  assert.match(ready.reason, /Phone unlocked at/);
+  assert.equal(
+    evaluate(db, day, rule, { running: true }).state,
+    "Connect in Settings",
+  );
+
+  // The widget asks; Yes logs it with a receipt, Skip records only the answer.
+  const state = widgetState(db, day, {}, phone([402]));
+  assert.equal(state.asks.length, 1);
+  assert.equal(state.asks[0].ready, true);
+  assert.equal(state.asks[0].from, "06:00");
+  const yes = applyWidget(db, {
+    k: "a",
+    id: rule.id,
+    day,
+    yes: true,
+    reason: "Phone unlocked at 6:42",
+  });
+  assert.ok(validate(yes));
+  assert.equal(yes.days[day].actions.morning.state, "Completed");
+  assert.match(yes.days[day].actions.morning.reason, /on widget$/);
+  assert.ok(yes.days[day].actual.wake != null);
+  assert.equal(widgetState(yes, day, {}, phone([402])).asks.length, 0);
+  // A second answer for the same day changes nothing.
+  assert.equal(applyWidget(yes, { k: "a", id: rule.id, day, yes: false }), yes);
+  const skip = applyWidget(db, { k: "a", id: rule.id, day, yes: false });
+  assert.equal(skip.days[day].actions.morning.state, "Skipped");
+  assert.equal(skip.days[day].actual?.wake, undefined);
+  // Automatic links never take widget answers.
+  const auto = { ...db, rules: [{ ...rule, auto: true }] };
+  assert.equal(
+    applyWidget(auto, { k: "a", id: rule.id, day, yes: true }),
+    auto,
+  );
 });

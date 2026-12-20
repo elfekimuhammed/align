@@ -21,7 +21,7 @@ public class Widgets {
 
     static final Class<?>[] KINDS = {
         BoardWidget.class, NextWidget.class, ScoreWidget.class,
-        RateWidget.class, StackWidget.class, TenetWidget.class,
+        RateWidget.class, StackWidget.class, TenetWidget.class, CheckWidget.class,
     };
 
     static int id(Context c, String name) {
@@ -50,6 +50,12 @@ public class Widgets {
                 JSONObject stack = s.optJSONObject("stack");
                 JSONArray steps = stack == null ? null : stack.optJSONArray("steps");
                 for (int i = 0; steps != null && i < steps.length(); i++) steps.getJSONObject(i).put("done", false);
+                // Yesterday's answers and ready flags don't carry over.
+                JSONArray asks = s.optJSONArray("asks");
+                for (int i = 0; asks != null && i < asks.length(); i++) {
+                    asks.getJSONObject(i).remove("answer");
+                    asks.getJSONObject(i).put("ready", false);
+                }
             } catch (Exception ignored) { }
         }
         return s;
@@ -71,6 +77,7 @@ public class Widgets {
         else if (kind == ScoreWidget.class) rv = score(c, s);
         else if (kind == RateWidget.class) rv = rate(c, s);
         else if (kind == StackWidget.class) rv = stack(c, s);
+        else if (kind == CheckWidget.class) rv = check(c, s);
         else rv = tenet(c, s);
         mgr.updateAppWidget(ids, rv);
     }
@@ -118,6 +125,83 @@ public class Widgets {
             for (int i = 0; rates != null && i < rates.length(); i++)
                 if (rates.getJSONObject(i).optString("id").equals(mid)) rates.getJSONObject(i).put("v", v);
             queue(c, s, new JSONObject().put("k", "r").put("id", mid).put("v", v));
+        } catch (Exception ignored) { }
+        AlignWidget.refresh(c);
+    }
+
+    // ---------- questions from ask-first links ----------
+
+    static int minutes(String hhmm) {
+        try {
+            return Integer.parseInt(hhmm.substring(0, 2)) * 60 + Integer.parseInt(hhmm.substring(3, 5));
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    static boolean inWindow(int m, JSONObject a) {
+        int from = minutes(a.optString("from")), to = minutes(a.optString("to"));
+        if (from < 0 || to < 0) return true;
+        return from <= to ? m >= from && m <= to : m >= from || m <= to;
+    }
+
+    static String clock(int m) {
+        return java.time.LocalTime.of(m / 60, m % 60).format(
+            java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT));
+    }
+
+    // The first question to show: a link the app found ready, or a phone
+    // unlock / work Wi-Fi link whose moment the widget finds itself. Reading
+    // the unlock log is one quick query, only when a widget refreshes.
+    static JSONObject ask(Context c, JSONObject s) {
+        JSONArray asks = s.optJSONArray("asks");
+        java.util.List<Integer> unlocks = null;
+        for (int i = 0; asks != null && i < asks.length(); i++) {
+            JSONObject a = asks.optJSONObject(i);
+            if (a == null || a.has("answer")) continue;
+            String src = a.optString("source"), why = null;
+            if ("wake".equals(src)) {
+                if (unlocks == null) unlocks = Signals.unlocksToday(c);
+                for (int m : unlocks) if (inWindow(m, a)) { why = "Phone unlocked at " + clock(m); break; }
+            } else if ("first".equals(src)) {
+                long t = WorkMonitor.prefs(c).getLong("first:" + AlignWidget.today(), 0);
+                if (t > 0) {
+                    java.time.LocalTime lt = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalTime();
+                    int m = lt.getHour() * 60 + lt.getMinute();
+                    if (inWindow(m, a)) why = "Work Wi-Fi at " + clock(m);
+                }
+            }
+            if (why == null && a.optBoolean("ready")) why = a.optString("reason");
+            if (why == null) continue;
+            try {
+                return new JSONObject(a.toString()).put("why", why);
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    static void bindAsk(Context c, RemoteViews rv, String yes, String skip, JSONObject a) {
+        String aid = a.optString("id"), why = a.optString("why");
+        Intent y = new Intent(c, WidgetTap.class).putExtra("op", "ask").putExtra("id", aid).putExtra("v", 1).putExtra("why", why);
+        Intent n = new Intent(c, WidgetTap.class).putExtra("op", "ask").putExtra("id", aid).putExtra("v", 0).putExtra("why", why);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        rv.setOnClickPendingIntent(id(c, yes), PendingIntent.getBroadcast(c, code("ask", aid, 1), y, flags));
+        rv.setOnClickPendingIntent(id(c, skip), PendingIntent.getBroadcast(c, code("ask", aid, 0), n, flags));
+    }
+
+    static synchronized void askTap(Context c, String aid, boolean yes, String why) {
+        try {
+            JSONObject s = fresh(c);
+            JSONArray asks = s.optJSONArray("asks");
+            for (int i = 0; asks != null && i < asks.length(); i++) {
+                JSONObject a = asks.getJSONObject(i);
+                if (!a.optString("id").equals(aid)) continue;
+                a.put("answer", yes ? "yes" : "skip");
+                queue(c, s, new JSONObject().put("k", "a").put("id", aid).put("yes", yes)
+                    .put("reason", why == null ? "" : why));
+            }
         } catch (Exception ignored) { }
         AlignWidget.refresh(c);
     }
@@ -238,6 +322,13 @@ public class Widgets {
             delta = sc == null ? Double.NaN : sc.optDouble("delta", Double.NaN);
         rv.setTextViewText(id(c, "b_week"), Double.isNaN(week) ? "" : "WEEK " + num(week)
             + (Double.isNaN(delta) ? "" : (delta >= 0 ? "  \u25b2 " : "  \u25bc ") + num(Math.abs(delta))));
+        JSONObject q = ask(c, s);
+        rv.setViewVisibility(id(c, "b_ask"), q == null ? View.GONE : View.VISIBLE);
+        if (q != null) {
+            rv.setTextViewText(id(c, "b_aw"), q.optString("why").toUpperCase());
+            rv.setTextViewText(id(c, "b_an"), q.optString("name") + " done?");
+            bindAsk(c, rv, "b_ay", "b_ax", q);
+        }
         segments(c, rv, "b_s", 20, s);
         JSONArray ts = sc == null ? null : sc.optJSONArray("tenets");
         for (int i = 0; i < 4; i++) {
@@ -400,6 +491,26 @@ public class Widgets {
         rv.setTextViewText(id(c, "k_n"), n == 0 ? "" : done + " OF " + n);
         for (int i = 0; i < 6; i++)
             rv.setInt(id(c, "k_s" + i), "setBackgroundColor", n > 0 && i < Math.round(6f * done / n) ? ACC : OFF);
+        return rv;
+    }
+
+    static RemoteViews check(Context c, JSONObject s) {
+        RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_check"));
+        JSONObject q = ask(c, s);
+        rv.setViewVisibility(id(c, "c_y"), q == null ? View.GONE : View.VISIBLE);
+        rv.setViewVisibility(id(c, "c_x"), q == null ? View.GONE : View.VISIBLE);
+        if (q == null) {
+            rv.setTextViewText(id(c, "c_w"), "ALIGN CHECK");
+            rv.setTextViewText(id(c, "c_n"), count(s, "asks") == 0
+                ? (s.has("day") ? "No ask-first links" : "Open ALIGN to load today.")
+                : "Nothing to confirm yet");
+            PendingIntent open = open(c);
+            if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
+        } else {
+            rv.setTextViewText(id(c, "c_w"), q.optString("why").toUpperCase());
+            rv.setTextViewText(id(c, "c_n"), q.optString("name") + " done?");
+            bindAsk(c, rv, "c_y", "c_x", q);
+        }
         return rv;
     }
 

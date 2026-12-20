@@ -52,6 +52,34 @@ final class Signals {
             if (totals.unlocks.containsKey(d)) row.put("unlocks", totals.unlocks.get(d));
             if (row.length() > 0) days.put(d.toString(), row);
         }
+        // Unlock times for today and yesterday only; never stored in the app.
+        JSONObject times = new JSONObject();
+        for (int i = 0; i < 2; i++) {
+            LocalDate d = today.minusDays(i);
+            if (totals.unlockTimes.containsKey(d)) times.put(d.toString(), new JSONArray(totals.unlockTimes.get(d)));
+        }
+        result.put("unlockTimes", times);
         return result.put("days", days);
+    }
+
+    // Today's unlock minutes, read from Android's usage log, for the widgets.
+    // Empty unless screen time is on in ALIGN and usage access is granted.
+    static java.util.List<Integer> unlocksToday(Context c) {
+        java.util.List<Integer> out = new java.util.ArrayList<>();
+        try {
+            if (!WorkMonitor.prefs(c).getBoolean("screen", false) || !access(c)) return out;
+            ZoneId zone = ZoneId.systemDefault();
+            long now = System.currentTimeMillis();
+            long from = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli();
+            UsageEvents events = c.getSystemService(UsageStatsManager.class).queryEvents(from, now);
+            UsageEvents.Event e = new UsageEvents.Event();
+            while (events != null && events.hasNextEvent()) {
+                events.getNextEvent(e);
+                if (e.getEventType() != ScreenTotals.UNLOCK) continue;
+                LocalTime t = Instant.ofEpochMilli(e.getTimeStamp()).atZone(zone).toLocalTime();
+                out.add(t.getHour() * 60 + t.getMinute());
+            }
+        } catch (RuntimeException ignored) { }
+        return out;
     }
 }
