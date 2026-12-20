@@ -36,8 +36,9 @@ public class AlignWidget extends AppWidgetProvider {
         return queue;
     }
 
+    // Until 4 am it is still yesterday, as in the app.
     static String today() {
-        return java.time.LocalDate.now().toString();
+        return java.time.LocalDateTime.now().minusHours(4).toLocalDate().toString();
     }
 
     static void refresh(Context c) {

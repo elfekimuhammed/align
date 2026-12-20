@@ -57,6 +57,14 @@ The page thread is kept free for taps and scrolling:
 
 Builds are signed with `android/align.p12` (password `android`), which is kept in the repo on purpose: anyone can build an update, and this app holds no secrets worth protecting. To use a private key instead, set the repository secrets `ALIGN_KEYSTORE_BASE64` (the keystore, base64) and `ALIGN_KEY_PASSWORD`; an APK signed with a different key will not install over one signed with this key.
 
+## How the pieces fit
+
+- **Tenets** are why. **Measures** are how a day felt, rated 1–5 (Energy, Focus, Stress, Happiness), each linked to tenets. **Commitments** are what you do; a commitment can feed measures, and it then takes their tenets, so the link is set once. **Stacks** are routines of habits; a habit can be one of your commitments.
+- Analysis shows each tenet's average rating and, beside it, how much of its commitments you kept.
+- A stack runs every day unless given weekdays. A commitment that is a habit in one of today's stacks is ticked inside that stack on Today, and not listed again among commitments.
+- A "times a week" commitment is planned on the days you do it. In What helps, rest days after the weekly quota is met don't count as skipped.
+- The day turns over at 4 am, so a rating or tick after midnight lands on the day you are still living. Widgets follow the same rule.
+
 ## Automations and phone signals (0.2)
 
 In **Library › Automations**, choose **New link**, pick a trigger and choose one stack step or commitment. Asking first is the default. For example, pick Work Wi-Fi detected and Morning routine / Work. For exercise, link checking off Yoga to a scheduled Exercise commitment. Approval records the full target, so use Log actual instead if the activity only covered part of it.

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { avg, score, dateKey } from "./model";
+import { avg, score, dayOf } from "./model";
 
 const native = window.AlignNative;
 const fields = {
@@ -242,7 +242,7 @@ export function SignalAnalysis({ dates, db, rows }) {
   if (!dates.some((d) => db.days[d]?.signals || db.days[d]?.corrections))
     return null;
   const row = rows.find((r) => r.id === id) || rows[0];
-  const today = dateKey();
+  const today = dayOf();
   const samples = dates
     .map((d) => ({
       d,

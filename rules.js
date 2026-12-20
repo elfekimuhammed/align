@@ -1,4 +1,4 @@
-import { due, tap, logDone, stepOf, stepDone } from "./model.js";
+import { due, tap, logDone, stepOf, stepDone, stackDue } from "./model.js";
 
 export const sensors = {
   first: "Work Wi-Fi detected",
@@ -53,6 +53,7 @@ export function activities(db) {
     ...db.stacks.flatMap((s) =>
       s.steps.map((h) => ({
         ...h,
+        stack: s,
         field: "done",
         label: s.name + " / " + stepOf(db, h).name,
       })),
@@ -93,7 +94,11 @@ export function evaluate(db, day, rule, phone) {
     state = "Edit this link";
   else if (rule.paused) state = "Paused";
   else if (receipt) state = receipt.state;
-  else if (target.field === "actual" && !due(target, day))
+  else if (
+    target.field === "actual"
+      ? !due(target, day)
+      : target.stack && !stackDue(target.stack, day)
+  )
     state = "Not scheduled today";
   else if (row[target.field]?.[target.id] != null) state = "Already logged";
   else if (
@@ -175,7 +180,12 @@ export function confirm(db, d, id, skip, reason) {
     });
   if (!target || row.actions?.[id]) return db;
   if (row[target.field]?.[target.id] != null) return db;
-  if (target.field === "actual" && !due(target, d)) return db;
+  if (
+    target.field === "actual"
+      ? !due(target, d)
+      : target.stack && !stackDue(target.stack, d)
+  )
+    return db;
   const receipt = {
     name,
     reason:

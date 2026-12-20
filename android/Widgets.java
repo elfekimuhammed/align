@@ -164,7 +164,7 @@ public class Widgets {
                 if (unlocks == null) unlocks = Signals.unlocksToday(c);
                 for (int m : unlocks) if (inWindow(m, a)) { why = "Phone unlocked at " + clock(m); break; }
             } else if ("first".equals(src)) {
-                long t = WorkMonitor.prefs(c).getLong("first:" + AlignWidget.today(), 0);
+                long t = WorkMonitor.prefs(c).getLong("first:" + java.time.LocalDate.now(), 0);
                 if (t > 0) {
                     java.time.LocalTime lt = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneId.systemDefault()).toLocalTime();
                     int m = lt.getHour() * 60 + lt.getMinute();
@@ -309,7 +309,7 @@ public class Widgets {
         if (open != null) rv.setOnClickPendingIntent(id(c, "b_head"), open);
         boolean empty = !s.has("day");
         rv.setViewVisibility(id(c, "b_empty"), empty ? View.VISIBLE : View.GONE);
-        java.time.LocalDate d = java.time.LocalDate.now();
+        java.time.LocalDate d = java.time.LocalDate.parse(AlignWidget.today());
         String date = d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
             + " " + d.getDayOfMonth() + " " + d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault());
         rv.setTextViewText(id(c, "b_date"), (date + " \u00b7 ALIGN").toUpperCase());

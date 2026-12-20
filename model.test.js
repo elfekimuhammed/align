@@ -24,9 +24,13 @@ import {
   live,
   isDone,
   fmtMin,
+  dayOf,
+  syncTenets,
+  stackDue,
+  inStack,
 } from "./model.js";
 import { colorOf } from "./colors.js";
-import { breakdown, segments, keeping } from "./breakdown.js";
+import { breakdown, segments, keeping, helps } from "./breakdown.js";
 import { sample } from "./fixture.js";
 import { widgetState, applyWidget } from "./widget.js";
 const commitment = (extra) => ({
@@ -595,7 +599,7 @@ test("old minute-based commitments are not counted as sessions", () => {
 });
 
 test("what helps compares a fed measure on done and not-done days", async () => {
-  const { helps, moods } = await import("./breakdown.js");
+  const { moods } = await import("./breakdown.js");
   const c = {
     id: "med",
     name: "Meditate",
@@ -775,4 +779,94 @@ test("time windows, unlock triggers and widget answers", () => {
     applyWidget(auto, { k: "a", id: rule.id, day, yes: true }),
     auto,
   );
+});
+
+test("day rollover, stack days, tenets from measures", () => {
+  // Until 4 am it is still the day before.
+  assert.equal(dayOf(new Date(2026, 11, 20, 1, 30)), "2026-12-19");
+  assert.equal(dayOf(new Date(2026, 11, 20, 4, 0)), "2026-12-20");
+
+  const db = sample(),
+    sat = "2026-12-19",
+    sun = "2026-12-20";
+  const [m1, m2] = db.points,
+    [t1, t2, t3] = db.tenets;
+  db.points = db.points.map((p) =>
+    p === m1
+      ? { ...p, tags: [t1.id] }
+      : p === m2
+        ? { ...p, tags: [t2.id, t1.id] }
+        : p,
+  );
+  const c = {
+    id: "c1",
+    name: "Walk",
+    tags: [t3.id],
+    target: 1,
+    unit: "times",
+    week: [0, 1, 2, 3, 4, 5, 6],
+    start: "2026-01-01",
+    feeds: [m1.id, m2.id],
+  };
+  db.commitments = [c];
+  // Tenets follow the measures fed; hand-picked ones give way.
+  const synced = syncTenets(db);
+  assert.deepEqual(
+    [...synced.commitments[0].tags].sort(),
+    [t1.id, t2.id].sort(),
+  );
+  assert.equal(syncTenets(synced), synced);
+  // Feeding nothing keeps the tenets picked by hand.
+  const loose = { ...db, commitments: [{ ...c, feeds: [] }] };
+  assert.equal(syncTenets(loose), loose);
+
+  // A stack on weekdays only; a commitment inside it is ticked there.
+  const s = { ...db.stacks[0], week: [1, 2, 3, 4, 5] };
+  s.steps = [...s.steps, { id: "h1", name: "Walk", minutes: 0, ref: "c1" }];
+  db.stacks = [s];
+  assert.ok(validate(db));
+  assert.ok(!validate({ ...db, stacks: [{ ...s, week: [] }] }));
+  assert.ok(!stackDue(s, sat) && !stackDue(s, sun));
+  assert.ok(stackDue(s, "2026-12-21"));
+  assert.ok(!inStack(db, c, sat));
+  assert.ok(inStack(db, c, "2026-12-21"));
+});
+test("weekly quotas: rest days after the quota are not skips", () => {
+  const db = sample(),
+    m = db.points[0],
+    c = {
+      id: "ex",
+      name: "Exercise",
+      tags: [],
+      target: 1,
+      unit: "times",
+      week: [0, 1, 2, 3, 4, 5, 6],
+      perWeek: 2,
+      start: "2026-01-01",
+      feeds: [m.id],
+    };
+  db.commitments = [c];
+  db.days = {};
+  // Mon, Tue done (quota met), Wed-Sun rest; ratings every day.
+  const week = [
+    "2026-12-14",
+    "2026-12-15",
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-19",
+    "2026-12-20",
+  ];
+  week.forEach((d, i) => {
+    db.days[d] = {
+      ratings: { [m.id]: 4 },
+      ...(i < 2 ? { actual: { ex: 1 } } : {}),
+    };
+  });
+  const opts = { due, isDone, weekStart, shift, min: 2 };
+  const r = helps(db, week, opts);
+  // No skipped days at all: the rest days don't count against it.
+  assert.equal(r.ready.length, 0);
+  assert.equal(r.waiting[0].off, 0);
+  assert.equal(r.waiting[0].on, 2);
 });

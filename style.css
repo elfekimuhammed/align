@@ -4300,3 +4300,51 @@ form .hint {
 .still .ribbon i {
   animation: none;
 }
+
+/* ---------- Today: habits inside a stack tick one by one ---------- */
+.habits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.habit {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--edge);
+  background: #0a0f18;
+  color: var(--ink);
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  animation: enter 0.3s calc(var(--i) * 40ms) both;
+}
+.habit[aria-pressed="true"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c1) 22%, #0a0f18);
+  color: var(--c1);
+}
+.habits em {
+  font: var(--mono);
+  font-size: 10px;
+  font-style: normal;
+  color: var(--mut);
+}
+.still .habit {
+  animation: none;
+}
+
+/* a tenet's tile: how it felt (the number) and how much was kept */
+.tile-kept {
+  display: block;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.tile-kept em {
+  font-style: normal;
+  color: var(--tc);
+}
