@@ -2401,154 +2401,326 @@ label.or {
 }
 
 /* ---------- page title glitch ---------- */
-/* Titles arrive with a long RGB-split slice glitch, then break up again in
-   double bursts every few seconds. */
+/* The title is drawn once as a whole and three more times as slices. During
+   a glitch frame the whole copy hides and the slices, cut at two moving tear
+   lines, jump sideways with a coloured split, so the white letters
+   themselves break apart. Frames are held (steps), with clean frames in
+   between for a stutter. Glitch() runs one on arrival and one every 15-20 s;
+   nothing animates in between. */
+@property --g-on {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --g-a {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 33%;
+}
+@property --g-b {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 66%;
+}
+@property --g-x0 {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --g-x1 {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --g-x2 {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --g-split {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 .hero h1.glitch {
   position: relative;
+  animation: none;
+}
+/* slices may jump into the page margin, but never past the screen edge,
+   where they would make the page scroll sideways */
+.hero h1.glitch {
+  overflow: clip;
+  overflow-clip-margin: 15px;
+}
+.hero h1.glitch.in {
   animation:
     decode 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    jolt 5s 2.2s steps(1) infinite;
+    tear-in 1.8s 0.35s steps(1) both;
 }
-.glitch::before,
-.glitch::after {
-  content: attr(data-text);
+.hero h1.glitch.burst {
+  animation: tear 0.95s steps(1) both;
+}
+.g-base {
+  opacity: calc(1 - var(--g-on));
+}
+.g-slice {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  clip-path: inset(100% 0 0 0);
+  opacity: var(--g-on);
+  text-shadow:
+    calc(-1 * var(--g-split)) 0 var(--c1),
+    var(--g-split) 0 var(--c3);
 }
-.glitch::before {
-  color: var(--c1);
-  animation:
-    split-in 2.2s steps(1) both,
-    split-idle 5s 2.2s steps(1) infinite;
+.g0 {
+  clip-path: inset(0 0 calc(100% - var(--g-a)) 0);
+  transform: translateX(var(--g-x0));
 }
-.glitch::after {
-  color: var(--c3);
-  animation:
-    split-in 2.2s 0.08s steps(1) both reverse,
-    split-idle 5s 2.28s steps(1) infinite reverse;
+.g1 {
+  clip-path: inset(var(--g-a) 0 calc(100% - var(--g-b)) 0);
+  transform: translateX(var(--g-x1));
 }
-@keyframes split-in {
+.g2 {
+  clip-path: inset(var(--g-b) 0 0 0);
+  transform: translateX(var(--g-x2));
+}
+@keyframes tear {
   0% {
-    clip-path: inset(8% 0 62% 0);
-    transform: translate(-10px, 0);
+    --g-on: 1;
+    --g-a: 38%;
+    --g-b: 50%;
+    --g-x0: -4px;
+    --g-x1: 26px;
+    --g-x2: -4px;
+    --g-split: 3px;
+    transform: translateX(5px) skewX(-6deg);
   }
   7% {
-    clip-path: inset(56% 0 18% 0);
-    transform: translate(8px, 0);
+    --g-on: 1;
+    --g-a: 62%;
+    --g-b: 72%;
+    --g-x0: 3px;
+    --g-x1: -30px;
+    --g-x2: 6px;
+    --g-split: 2px;
+    transform: translateX(-6px);
   }
   14% {
-    clip-path: inset(30% 0 44% 0);
-    transform: translate(-6px, 0);
+    --g-on: 1;
+    --g-a: 20%;
+    --g-b: 30%;
+    --g-x0: 0px;
+    --g-x1: 18px;
+    --g-x2: -2px;
+    --g-split: 3px;
+    transform: translateX(3px) skewX(4deg);
   }
   21% {
-    clip-path: inset(72% 0 4% 0);
-    transform: translate(5px, 0);
+    --g-on: 0;
+    --g-a: 40%;
+    --g-b: 52%;
+    --g-x0: 0px;
+    --g-x1: 0px;
+    --g-x2: 0px;
+    --g-split: 0px;
+    transform: none;
   }
-  28% {
-    clip-path: inset(2% 0 82% 0);
-    transform: translate(-7px, 0);
+  30% {
+    --g-on: 1;
+    --g-a: 48%;
+    --g-b: 64%;
+    --g-x0: 6px;
+    --g-x1: -22px;
+    --g-x2: -10px;
+    --g-split: 3px;
+    transform: translateX(-4px) skewX(-3deg);
   }
-  35% {
-    clip-path: inset(44% 0 30% 0);
-    transform: translate(9px, 0);
+  37% {
+    --g-on: 1;
+    --g-a: 74%;
+    --g-b: 84%;
+    --g-x0: -2px;
+    --g-x1: 16px;
+    --g-x2: 0px;
+    --g-split: 2px;
+    transform: translateX(7px);
   }
-  42% {
-    clip-path: inset(100% 0 0 0);
+  44% {
+    --g-on: 0;
+    --g-a: 40%;
+    --g-b: 52%;
+    --g-x0: 0px;
+    --g-x1: 0px;
+    --g-x2: 0px;
+    --g-split: 0px;
+    transform: none;
   }
-  50% {
-    clip-path: inset(18% 0 58% 0);
-    transform: translate(-4px, 0);
+  55% {
+    --g-on: 1;
+    --g-a: 30%;
+    --g-b: 40%;
+    --g-x0: 0px;
+    --g-x1: -14px;
+    --g-x2: 3px;
+    --g-split: 2px;
+    transform: translateX(-3px);
   }
-  57% {
-    clip-path: inset(62% 0 12% 0);
-    transform: translate(6px, 0);
-  }
-  64% {
-    clip-path: inset(36% 0 40% 0);
-    transform: translate(-3px, 0);
-  }
-  72% {
-    clip-path: inset(80% 0 2% 0);
-    transform: translate(2px, 0);
-  }
-  80%,
+  61%,
   100% {
-    clip-path: inset(100% 0 0 0);
+    --g-on: 0;
+    --g-a: 40%;
+    --g-b: 52%;
+    --g-x0: 0px;
+    --g-x1: 0px;
+    --g-x2: 0px;
+    --g-split: 0px;
     transform: none;
   }
 }
-/* two bursts in each 5 s cycle: a long one, a pause, then a short echo */
-@keyframes split-idle {
+@keyframes tear-in {
   0% {
-    clip-path: inset(40% 0 38% 0);
-    transform: translate(-7px, 0);
+    --g-on: 1;
+    --g-a: 30%;
+    --g-b: 46%;
+    --g-x0: -8px;
+    --g-x1: 32px;
+    --g-x2: -6px;
+    --g-split: 4px;
+    transform: translateX(-8px) skewX(-8deg);
   }
-  2% {
-    clip-path: inset(12% 0 70% 0);
-    transform: translate(6px, 0);
-  }
-  4% {
-    clip-path: inset(66% 0 10% 0);
-    transform: translate(-4px, 0);
-  }
-  6% {
-    clip-path: inset(24% 0 52% 0);
-    transform: translate(8px, 0);
-  }
-  8% {
-    clip-path: inset(84% 0 0 0);
-    transform: translate(-3px, 0);
+  5% {
+    --g-on: 1;
+    --g-a: 58%;
+    --g-b: 70%;
+    --g-x0: 6px;
+    --g-x1: -34px;
+    --g-x2: 10px;
+    --g-split: 3px;
+    transform: translateX(9px) skewX(5deg);
   }
   10% {
-    clip-path: inset(100% 0 0 0);
+    --g-on: 1;
+    --g-a: 14%;
+    --g-b: 26%;
+    --g-x0: -4px;
+    --g-x1: 24px;
+    --g-x2: 0px;
+    --g-split: 3px;
+    transform: translateX(-5px);
+  }
+  15% {
+    --g-on: 1;
+    --g-a: 44%;
+    --g-b: 58%;
+    --g-x0: 4px;
+    --g-x1: -20px;
+    --g-x2: -12px;
+    --g-split: 3px;
+    transform: translateX(6px) skewX(-4deg);
+  }
+  20% {
+    --g-on: 0;
+    --g-a: 40%;
+    --g-b: 52%;
+    --g-x0: 0px;
+    --g-x1: 0px;
+    --g-x2: 0px;
+    --g-split: 0px;
     transform: none;
   }
-  16% {
-    clip-path: inset(50% 0 26% 0);
-    transform: translate(5px, 0);
+  26% {
+    --g-on: 1;
+    --g-a: 68%;
+    --g-b: 80%;
+    --g-x0: -3px;
+    --g-x1: 26px;
+    --g-x2: 4px;
+    --g-split: 3px;
+    transform: translateX(-6px) skewX(3deg);
   }
-  18% {
-    clip-path: inset(6% 0 76% 0);
-    transform: translate(-6px, 0);
+  31% {
+    --g-on: 1;
+    --g-a: 36%;
+    --g-b: 48%;
+    --g-x0: 2px;
+    --g-x1: -18px;
+    --g-x2: -4px;
+    --g-split: 2px;
+    transform: translateX(4px);
   }
-  20%,
+  37% {
+    --g-on: 0;
+    --g-a: 40%;
+    --g-b: 52%;
+    --g-x0: 0px;
+    --g-x1: 0px;
+    --g-x2: 0px;
+    --g-split: 0px;
+    transform: none;
+  }
+  46% {
+    --g-on: 1;
+    --g-a: 52%;
+    --g-b: 62%;
+    --g-x0: 0px;
+    --g-x1: 14px;
+    --g-x2: -6px;
+    --g-split: 2px;
+    transform: translateX(-3px) skewX(-2deg);
+  }
+  51% {
+    --g-on: 1;
+    --g-a: 24%;
+    --g-b: 34%;
+    --g-x0: -2px;
+    --g-x1: -12px;
+    --g-x2: 0px;
+    --g-split: 2px;
+    transform: translateX(2px);
+  }
+  57% {
+    --g-on: 0;
+    --g-a: 40%;
+    --g-b: 52%;
+    --g-x0: 0px;
+    --g-x1: 0px;
+    --g-x2: 0px;
+    --g-split: 0px;
+    transform: none;
+  }
+  67% {
+    --g-on: 1;
+    --g-a: 60%;
+    --g-b: 68%;
+    --g-x0: 0px;
+    --g-x1: 8px;
+    --g-x2: 0px;
+    --g-split: 1px;
+    transform: translateX(-2px);
+  }
+  72%,
   100% {
-    clip-path: inset(100% 0 0 0);
+    --g-on: 0;
+    --g-a: 40%;
+    --g-b: 52%;
+    --g-x0: 0px;
+    --g-x1: 0px;
+    --g-x2: 0px;
+    --g-split: 0px;
     transform: none;
   }
 }
-@keyframes jolt {
-  0% {
-    transform: translate(-3px, 1px) skewX(-6deg);
-  }
-  2% {
-    transform: translate(3px, -1px) skewX(4deg);
-  }
-  4% {
-    transform: translate(-2px, 0) skewX(-2deg);
-  }
-  6% {
-    transform: translate(2px, 1px);
-  }
-  8% {
-    transform: none;
-  }
-  16% {
-    transform: translate(2px, 0) skewX(3deg);
-  }
-  18% {
-    transform: translate(-1px, 0);
-  }
-  20%,
-  100% {
-    transform: none;
-  }
-}
-.still .glitch::before,
-.still .glitch::after {
+.still .g-slice {
   display: none;
+}
+.still .g-base {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero h1.glitch.in,
+  .hero h1.glitch.burst {
+    animation: none;
+  }
 }
 /* your name, set apart: serif italic in the live gradient */
 .who {
@@ -2785,8 +2957,8 @@ label.or {
 }
 
 /* ---------- live palette ---------- */
-/* Registered colours can be animated, so a new gradient fades in over a few
-   seconds; everything built from them (gradients, glows, text) follows. */
+/* Registered as colours; the app steps them on the root element when a new
+   gradient fades in (useLivePalette), and everything built from them follows. */
 @property --c1 {
   syntax: "<color>";
   inherits: true;
@@ -2807,12 +2979,16 @@ label.or {
   inherits: true;
   initial-value: #8fd3ff;
 }
-.app {
-  transition:
-    --c1 4s ease-in-out,
-    --c2 4s ease-in-out 0.4s,
-    --c3 4s ease-in-out 0.8s,
-    --accent 4s ease-in-out;
+
+/* A new palette crossfades in (useLivePalette). Taps go to the page, which
+   ends the fade at once. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 2.4s;
+  animation-timing-function: ease-in-out;
 }
 
 /* ---------- dot field, carried down the page ---------- */
@@ -3046,6 +3222,48 @@ section,
   color: var(--mut);
   text-transform: uppercase;
   letter-spacing: 0.08em;
+}
+
+.dial-at {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  cursor: pointer;
+}
+.dial-at[data-empty] {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--c1) 55%, transparent);
+  color: var(--c1);
+}
+/* the real input covers the chip, invisible, so a tap opens the picker */
+.dial-at input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.dial-at:focus-within {
+  outline: 2px solid var(--c1);
+  outline-offset: 2px;
+}
+.dial-clear {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--mut);
 }
 
 /* ---------- analysis: glanceable cards ---------- */

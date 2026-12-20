@@ -23,9 +23,3 @@ export function resolve(choice, randomIndex) {
   const i = PALETTES.findIndex(([name]) => name === choice);
   return PALETTES[i < 0 ? randomIndex : i];
 }
-export const cssVars = ([, [c1, c2, c3]]) => ({
-  "--c1": c1,
-  "--c2": c2,
-  "--c3": c3,
-  "--accent": c1,
-});

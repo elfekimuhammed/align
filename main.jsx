@@ -19,7 +19,7 @@ import { Affirm, Welcome } from "./Affirm";
 import { Meter, Pulse, Count, focus, trend } from "./Signals";
 import { breakdown, segments, keeping, helps, moods } from "./breakdown";
 import { widgetState, applyWidget } from "./widget";
-import { PALETTES, RANDOM, pickIndex, resolve, cssVars } from "./palette";
+import { PALETTES, RANDOM, pickIndex, resolve } from "./palette";
 import {
   initial,
   uid,
@@ -69,6 +69,114 @@ const often = (c) =>
       (several(c) ? " · " + c.target + "× a day" : "");
 const withTime = (text, m) => (m ? text + " · ~" + fmtMin(m) : text);
 // "22:00" minus 90 minutes, shown in the phone's own clock format.
+// The palette lives on the root element. A new one fades in as a view
+// transition: the browser snapshots the screen, the page restyles once, and
+// the graphics chip crossfades old into new. Restyling the whole page on
+// every frame, or even ten times a second, made phones stutter on long
+// pages. A touch, scroll or key press during the fade finishes it at once.
+// Browsers without view transitions step the colours instead (FADE, STEP).
+const FADE = 4000,
+  STEP = 100,
+  PARTS = ["--c1", "--c2", "--c3"];
+const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+function useLivePalette(colors, motion) {
+  const shown = useRef(null),
+    key = colors.join();
+  useEffect(() => {
+    const root = document.documentElement.style,
+      to = colors.map(rgbOf),
+      put = (cols) => {
+        cols.forEach((c, i) =>
+          root.setProperty(PARTS[i], "rgb(" + c.join(",") + ")"),
+        );
+        root.setProperty("--accent", "rgb(" + cols[0].join(",") + ")");
+        shown.current = cols;
+      };
+    const from = shown.current;
+    if (
+      !from ||
+      !motion ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      put(to);
+      return;
+    }
+    if (document.startViewTransition) {
+      const vt = document.startViewTransition(() => put(to)),
+        stop = ["pointerdown", "wheel", "touchstart", "keydown", "scroll"],
+        skip = () => vt.skipTransition();
+      stop.forEach((e) =>
+        addEventListener(e, skip, { capture: true, passive: true }),
+      );
+      vt.ready.catch(() => {});
+      vt.finished
+        .catch(() => {})
+        .then(() =>
+          stop.forEach((e) => removeEventListener(e, skip, { capture: true })),
+        );
+      return;
+    }
+    const t0 = performance.now();
+    let id;
+    const step = () => {
+      const now = performance.now();
+      let done = true;
+      put(
+        to.map((c, i) => {
+          const k = Math.min(1, Math.max(0, (now - t0 - i * 400) / FADE)),
+            e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+          if (k < 1) done = false;
+          return c.map((v, j) => Math.round(from[i][j] + (v - from[i][j]) * e));
+        }),
+      );
+      if (!done) id = setTimeout(step, STEP);
+    };
+    step();
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, motion]);
+}
+// Page title. It tears into three slices that jump sideways with an RGB
+// split as it arrives, then once more at a random moment every 15 to 20
+// seconds. Nothing animates in between.
+function Glitch({ children, motion: on }) {
+  const [phase, setPhase] = useState("in"),
+    motion = on && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useEffect(() => {
+    if (!motion) return;
+    let id;
+    const later = () => {
+      id = setTimeout(
+        () => {
+          if (!document.hidden) setPhase("burst");
+          later();
+        },
+        15000 + Math.random() * 5000,
+      );
+    };
+    later();
+    return () => clearTimeout(id);
+  }, [motion]);
+  return (
+    <h1
+      className={"glitch " + phase}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget && e.animationName.startsWith("tear"))
+          setPhase("idle");
+      }}
+    >
+      <span className="g-base">{children}</span>
+      {/* The torn copies exist only while a glitch plays. */}
+      {motion &&
+        phase !== "idle" &&
+        [0, 1, 2].map((i) => (
+          <span key={i} className={"g-slice g" + i} aria-hidden="true">
+            {children}
+          </span>
+        ))}
+    </h1>
+  );
+}
 const clockAt = (hhmm, minus = 0) => {
   const [h, m] = hhmm.split(":").map(Number),
     d = new Date();
@@ -1226,7 +1334,7 @@ function Notes({ db, day, record, patch, modal, pick, today }) {
 }
 // A 24-hour ring: timed stacks at their hour, the rest of today's planned
 // time ending at bedtime, and a hand for now.
-function Dial({ db, record, day }) {
+function Dial({ db, record, day, update }) {
   const [now, tick] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => tick(new Date()), 60000);
@@ -1258,6 +1366,15 @@ function Dial({ db, record, day }) {
       .filter((x) => !(x.kind === "s" && x.item.at))
       .reduce((t, x) => t + x.left, 0),
     bed = db.dayEnds ? mins(db.dayEnds) : null;
+  const setAt = (id, at) =>
+    update(
+      "stacks",
+      db.stacks.map((s) =>
+        s.id === id
+          ? { ...s, at: /^([01]\d|2[0-3]):[0-5]\d$/.test(at) ? at : undefined }
+          : s,
+      ),
+    );
   const [hx, hy] = pt(nowM, R - 30),
     [ox, oy] = pt(nowM, R + 9),
     fmt = (m) =>
@@ -1345,7 +1462,31 @@ function Dial({ db, record, day }) {
             >
               <i />
               <span>{st.name}</span>
-              <small>{st.at ? fmt(mins(st.at)) : "no time set"}</small>
+              {/* The native time picker opens from the chip itself. */}
+              <label className="dial-at" data-empty={!st.at || undefined}>
+                {st.at ? fmt(mins(st.at)) : "Set time"}
+                <input
+                  type="time"
+                  aria-label={st.name + " starts at"}
+                  value={st.at || ""}
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker();
+                    } catch {}
+                  }}
+                  onChange={(e) => setAt(st.id, e.target.value)}
+                />
+              </label>
+              {st.at && (
+                <button
+                  type="button"
+                  className="ghost dial-clear"
+                  aria-label={"Clear " + st.name + " start time"}
+                  onClick={() => setAt(st.id, "")}
+                >
+                  ×
+                </button>
+              )}
             </li>
           ))}
           {floating > 0 && bed != null && (
@@ -1356,6 +1497,11 @@ function Dial({ db, record, day }) {
             </li>
           )}
         </ul>
+        {stacks.length > 0 && !timed.length && (
+          <p className="readout-note">
+            Tap Set time next to a stack to place it on the dial.
+          </p>
+        )}
         {!bed && (
           <p className="readout-note">
             Set “Day ends at” in Settings to place your planned time.
@@ -1652,7 +1798,7 @@ function Stacks({ db, edit, update, record, mark, modal, day }) {
           </div>
         )}
       </Panel>
-      <Dial {...{ db, record, day }} />
+      <Dial {...{ db, record, day, update }} />
     </>
   );
 }
@@ -2227,6 +2373,7 @@ function App() {
     [affirming, setAffirming] = useState(false);
   // On Random, drift to a new gradient every 40 seconds while the app is open.
   const drifting = (db?.palette ?? RANDOM) === RANDOM && !!db?.motion;
+  useLivePalette(resolve(db?.palette ?? RANDOM, randomHue)[1], !!db?.motion);
   useEffect(() => {
     if (!drifting) return;
     const id = setInterval(() => {
@@ -2381,7 +2528,7 @@ function App() {
     Settings: "Saved on this device",
   }[page];
   return (
-    <div className={db.motion ? "app" : "app still"} style={cssVars(hue)}>
+    <div className={db.motion ? "app" : "app still"}>
       <div className="backdrop" aria-hidden="true" />
       <header>
         <div className="wrap row">
@@ -2516,7 +2663,7 @@ function App() {
                 Settings: "Settings",
               }[page];
               return (
-                <h1 key={page} className="glitch" data-text={title}>
+                <Glitch key={page} motion={!!db.motion}>
                   {page === "Today" && db.name ? (
                     <>
                       Welcome, <span className="who">{db.name}</span>.
@@ -2524,7 +2671,7 @@ function App() {
                   ) : (
                     title
                   )}
-                </h1>
+                </Glitch>
               );
             })()}
           </div>

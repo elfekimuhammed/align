@@ -33,7 +33,7 @@ try {
           document.querySelector('link[rel="icon"]').href === img.src,
       ),
   );
-  await page.getByText("Welcome, Alex.").waitFor();
+  await page.getByRole("heading", { name: "Welcome, Alex." }).waitFor();
   await click("Read your tenets");
   const dialog = page.getByRole("dialog", { name: "Affirmations" });
   await click("Begin");

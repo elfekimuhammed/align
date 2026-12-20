@@ -5,7 +5,7 @@
     android:minResizeWidth="110dp"
     android:minResizeHeight="40dp"
     android:targetCellWidth="4"
-    android:targetCellHeight="5"
+    android:targetCellHeight="6"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/align_board"
