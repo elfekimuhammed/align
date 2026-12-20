@@ -1895,7 +1895,7 @@ form .row label {
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--c1) 22%, transparent),
+    color-mix(in srgb, var(--c1) 34%, transparent),
     transparent
   );
   animation: sweep 0.8s ease-out both;
@@ -2401,325 +2401,931 @@ label.or {
 }
 
 /* ---------- page title glitch ---------- */
-/* The title is drawn once as a whole and three more times as slices. During
-   a glitch frame the whole copy hides and the slices, cut at two moving tear
-   lines, jump sideways with a coloured split, so the white letters
-   themselves break apart. Frames are held (steps), with clean frames in
-   between for a stutter. Glitch() runs one on arrival and one every 15-20 s;
-   nothing animates in between. */
-@property --g-on {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-@property --g-a {
-  syntax: "<percentage>";
-  inherits: true;
-  initial-value: 33%;
-}
-@property --g-b {
-  syntax: "<percentage>";
-  inherits: true;
-  initial-value: 66%;
-}
-@property --g-x0 {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --g-x1 {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --g-x2 {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@property --g-split {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
+/* The title is drawn whole, plus five copies each cut to one horizontal
+   band (two of them thin). In a glitch frame the whole copy hides and the
+   bands jump sideways with a colour split, so the letters themselves tear.
+   Only transform and opacity change, which the graphics chip runs on its
+   own, so the glitch keeps playing while the new page is still being built.
+   It starts the moment the title appears (no delay), packs quick 50 ms
+   frames into the first half second and then settles. Glitch() runs one on
+   arrival and one every 15-20 s; nothing animates in between. */
 .hero h1.glitch {
   position: relative;
   animation: none;
-}
-/* slices may jump into the page margin, but never past the screen edge,
-   where they would make the page scroll sideways */
-.hero h1.glitch {
+  /* slices may jump into the page margin, never past the screen edge */
   overflow: clip;
   overflow-clip-margin: 15px;
 }
+.hero h1.glitch.in,
+.hero h1.glitch.in > * {
+  animation-duration: 1.6s;
+  animation-timing-function: steps(1, end);
+  animation-fill-mode: both;
+}
+.hero h1.glitch.burst,
+.hero h1.glitch.burst > * {
+  animation-duration: 0.8s;
+  animation-timing-function: steps(1, end);
+  animation-fill-mode: both;
+}
 .hero h1.glitch.in {
-  animation:
-    decode 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    tear-in 1.8s 0.35s steps(1) both;
+  animation-name: tear-in;
 }
 .hero h1.glitch.burst {
-  animation: tear 0.95s steps(1) both;
+  animation-name: tear;
 }
-.g-base {
-  opacity: calc(1 - var(--g-on));
+.hero h1.glitch.in .g-base {
+  animation-name: tear-in-base;
+}
+.hero h1.glitch.burst .g-base {
+  animation-name: tear-base;
 }
 .g-slice {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  opacity: var(--g-on);
+  opacity: 0;
   text-shadow:
-    calc(-1 * var(--g-split)) 0 var(--c1),
-    var(--g-split) 0 var(--c3);
+    -3px 0 var(--c1),
+    3px 0 var(--c3);
+}
+.hero h1.glitch.in .g0 {
+  animation-name: tear-in-0;
+}
+.hero h1.glitch.burst .g0 {
+  animation-name: tear-0;
 }
 .g0 {
-  clip-path: inset(0 0 calc(100% - var(--g-a)) 0);
-  transform: translateX(var(--g-x0));
+  clip-path: inset(0% 0 66% 0);
+}
+.hero h1.glitch.in .g1 {
+  animation-name: tear-in-1;
+}
+.hero h1.glitch.burst .g1 {
+  animation-name: tear-1;
 }
 .g1 {
-  clip-path: inset(var(--g-a) 0 calc(100% - var(--g-b)) 0);
-  transform: translateX(var(--g-x1));
+  clip-path: inset(34% 0 54% 0);
+}
+.hero h1.glitch.in .g2 {
+  animation-name: tear-in-2;
+}
+.hero h1.glitch.burst .g2 {
+  animation-name: tear-2;
 }
 .g2 {
-  clip-path: inset(var(--g-b) 0 0 0);
-  transform: translateX(var(--g-x2));
+  clip-path: inset(46% 0 40% 0);
 }
-@keyframes tear {
+.hero h1.glitch.in .g3 {
+  animation-name: tear-in-3;
+}
+.hero h1.glitch.burst .g3 {
+  animation-name: tear-3;
+}
+.g3 {
+  clip-path: inset(60% 0 30% 0);
+}
+.hero h1.glitch.in .g4 {
+  animation-name: tear-in-4;
+}
+.hero h1.glitch.burst .g4 {
+  animation-name: tear-4;
+}
+.g4 {
+  clip-path: inset(70% 0 0% 0);
+}
+@keyframes tear-in-base {
   0% {
-    --g-on: 1;
-    --g-a: 38%;
-    --g-b: 50%;
-    --g-x0: -4px;
-    --g-x1: 26px;
-    --g-x2: -4px;
-    --g-split: 3px;
-    transform: translateX(5px) skewX(-6deg);
+    opacity: 0;
   }
-  7% {
-    --g-on: 1;
-    --g-a: 62%;
-    --g-b: 72%;
-    --g-x0: 3px;
-    --g-x1: -30px;
-    --g-x2: 6px;
-    --g-split: 2px;
-    transform: translateX(-6px);
+  3.12% {
+    opacity: 0;
   }
-  14% {
-    --g-on: 1;
-    --g-a: 20%;
-    --g-b: 30%;
-    --g-x0: 0px;
-    --g-x1: 18px;
-    --g-x2: -2px;
-    --g-split: 3px;
-    transform: translateX(3px) skewX(4deg);
+  6.25% {
+    opacity: 0;
   }
-  21% {
-    --g-on: 0;
-    --g-a: 40%;
-    --g-b: 52%;
-    --g-x0: 0px;
-    --g-x1: 0px;
-    --g-x2: 0px;
-    --g-split: 0px;
-    transform: none;
+  9.38% {
+    opacity: 0;
   }
-  30% {
-    --g-on: 1;
-    --g-a: 48%;
-    --g-b: 64%;
-    --g-x0: 6px;
-    --g-x1: -22px;
-    --g-x2: -10px;
-    --g-split: 3px;
-    transform: translateX(-4px) skewX(-3deg);
+  12.5% {
+    opacity: 1;
   }
-  37% {
-    --g-on: 1;
-    --g-a: 74%;
-    --g-b: 84%;
-    --g-x0: -2px;
-    --g-x1: 16px;
-    --g-x2: 0px;
-    --g-split: 2px;
+  15% {
+    opacity: 0;
+  }
+  18.12% {
+    opacity: 0;
+  }
+  21.25% {
+    opacity: 0;
+  }
+  24.38% {
+    opacity: 1;
+  }
+  28.12% {
+    opacity: 0;
+  }
+  31.25% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  42.5% {
+    opacity: 0;
+  }
+  45.62% {
+    opacity: 0;
+  }
+  49.38% {
+    opacity: 1;
+  }
+  59.38% {
+    opacity: 0;
+  }
+  62.5% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 0;
+  }
+  78.12% {
+    opacity: 1;
+  }
+  100%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes tear-in-0 {
+  0% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+  3.12% {
+    opacity: 1;
+    transform: translateX(-7px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  9.38% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+  12.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  18.12% {
+    opacity: 1;
+    transform: translateX(-1px);
+  }
+  21.25% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+  24.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  28.12% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+  31.25% {
+    opacity: 1;
+    transform: translateX(-4px);
+  }
+  35% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  42.5% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  45.62% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+  49.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  59.38% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+  62.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  78.12% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-in-1 {
+  0% {
+    opacity: 1;
+    transform: translateX(-30px);
+  }
+  3.12% {
+    opacity: 1;
+    transform: translateX(-7px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(-22px);
+  }
+  9.38% {
+    opacity: 1;
+    transform: translateX(-13px);
+  }
+  12.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(18px);
+  }
+  18.12% {
+    opacity: 1;
+    transform: translateX(-23px);
+  }
+  21.25% {
+    opacity: 1;
     transform: translateX(7px);
   }
-  44% {
-    --g-on: 0;
-    --g-a: 40%;
-    --g-b: 52%;
-    --g-x0: 0px;
-    --g-x1: 0px;
-    --g-x2: 0px;
-    --g-split: 0px;
-    transform: none;
+  24.38% {
+    opacity: 0;
+    transform: translateX(0px);
   }
-  55% {
-    --g-on: 1;
-    --g-a: 30%;
-    --g-b: 40%;
-    --g-x0: 0px;
-    --g-x1: -14px;
-    --g-x2: 3px;
-    --g-split: 2px;
+  28.12% {
+    opacity: 1;
     transform: translateX(-3px);
   }
-  61%,
+  31.25% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+  35% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  42.5% {
+    opacity: 1;
+    transform: translateX(13px);
+  }
+  45.62% {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+  49.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  59.38% {
+    opacity: 1;
+    transform: translateX(7px);
+  }
+  62.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateX(-1px);
+  }
+  78.12% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
   100% {
-    --g-on: 0;
-    --g-a: 40%;
-    --g-b: 52%;
-    --g-x0: 0px;
-    --g-x1: 0px;
-    --g-x2: 0px;
-    --g-split: 0px;
-    transform: none;
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-in-2 {
+  0% {
+    opacity: 1;
+    transform: translateX(-5px);
+  }
+  3.12% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(-1px);
+  }
+  9.38% {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+  12.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  18.12% {
+    opacity: 1;
+    transform: translateX(-6px);
+  }
+  21.25% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  24.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  28.12% {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+  31.25% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  35% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  42.5% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  45.62% {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+  49.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  59.38% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  62.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateX(-1px);
+  }
+  78.12% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-in-3 {
+  0% {
+    opacity: 1;
+    transform: translateX(-13px);
+  }
+  3.12% {
+    opacity: 1;
+    transform: translateX(-18px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(5px);
+  }
+  9.38% {
+    opacity: 1;
+    transform: translateX(14px);
+  }
+  12.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(21px);
+  }
+  18.12% {
+    opacity: 1;
+    transform: translateX(16px);
+  }
+  21.25% {
+    opacity: 1;
+    transform: translateX(-12px);
+  }
+  24.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  28.12% {
+    opacity: 1;
+    transform: translateX(16px);
+  }
+  31.25% {
+    opacity: 1;
+    transform: translateX(-4px);
+  }
+  35% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  42.5% {
+    opacity: 1;
+    transform: translateX(-11px);
+  }
+  45.62% {
+    opacity: 1;
+    transform: translateX(-3px);
+  }
+  49.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  59.38% {
+    opacity: 1;
+    transform: translateX(-4px);
+  }
+  62.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  78.12% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-in-4 {
+  0% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  3.12% {
+    opacity: 1;
+    transform: translateX(-6px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+  9.38% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  12.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  15% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  18.12% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  21.25% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  24.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  28.12% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  31.25% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+  35% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  42.5% {
+    opacity: 1;
+    transform: translateX(-4px);
+  }
+  45.62% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  49.38% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  59.38% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  62.5% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  75% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  78.12% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
   }
 }
 @keyframes tear-in {
   0% {
-    --g-on: 1;
-    --g-a: 30%;
-    --g-b: 46%;
-    --g-x0: -8px;
-    --g-x1: 32px;
-    --g-x2: -6px;
-    --g-split: 4px;
-    transform: translateX(-8px) skewX(-8deg);
+    transform: translateX(-1px) skewX(0deg);
   }
-  5% {
-    --g-on: 1;
-    --g-a: 58%;
-    --g-b: 70%;
-    --g-x0: 6px;
-    --g-x1: -34px;
-    --g-x2: 10px;
-    --g-split: 3px;
-    transform: translateX(9px) skewX(5deg);
+  3.12% {
+    transform: translateX(4px) skewX(-1deg);
   }
-  10% {
-    --g-on: 1;
-    --g-a: 14%;
-    --g-b: 26%;
-    --g-x0: -4px;
-    --g-x1: 24px;
-    --g-x2: 0px;
-    --g-split: 3px;
-    transform: translateX(-5px);
+  6.25% {
+    transform: translateX(-4px) skewX(0deg);
+  }
+  9.38% {
+    transform: translateX(-4px) skewX(2deg);
+  }
+  12.5% {
+    transform: none;
   }
   15% {
-    --g-on: 1;
-    --g-a: 44%;
-    --g-b: 58%;
-    --g-x0: 4px;
-    --g-x1: -20px;
-    --g-x2: -12px;
-    --g-split: 3px;
-    transform: translateX(6px) skewX(-4deg);
+    transform: translateX(4px) skewX(0deg);
   }
-  20% {
-    --g-on: 0;
-    --g-a: 40%;
-    --g-b: 52%;
-    --g-x0: 0px;
-    --g-x1: 0px;
-    --g-x2: 0px;
-    --g-split: 0px;
+  18.12% {
+    transform: translateX(2px) skewX(4deg);
+  }
+  21.25% {
+    transform: translateX(-2px) skewX(-1deg);
+  }
+  24.38% {
     transform: none;
   }
-  26% {
-    --g-on: 1;
-    --g-a: 68%;
-    --g-b: 80%;
-    --g-x0: -3px;
-    --g-x1: 26px;
-    --g-x2: 4px;
-    --g-split: 3px;
-    transform: translateX(-6px) skewX(3deg);
+  28.12% {
+    transform: translateX(-2px) skewX(-1deg);
   }
-  31% {
-    --g-on: 1;
-    --g-a: 36%;
-    --g-b: 48%;
-    --g-x0: 2px;
-    --g-x1: -18px;
-    --g-x2: -4px;
-    --g-split: 2px;
-    transform: translateX(4px);
+  31.25% {
+    transform: translateX(1px) skewX(4deg);
   }
-  37% {
-    --g-on: 0;
-    --g-a: 40%;
-    --g-b: 52%;
-    --g-x0: 0px;
-    --g-x1: 0px;
-    --g-x2: 0px;
-    --g-split: 0px;
+  35% {
     transform: none;
   }
-  46% {
-    --g-on: 1;
-    --g-a: 52%;
-    --g-b: 62%;
-    --g-x0: 0px;
-    --g-x1: 14px;
-    --g-x2: -6px;
-    --g-split: 2px;
-    transform: translateX(-3px) skewX(-2deg);
+  42.5% {
+    transform: translateX(1px) skewX(-2deg);
   }
-  51% {
-    --g-on: 1;
-    --g-a: 24%;
-    --g-b: 34%;
-    --g-x0: -2px;
-    --g-x1: -12px;
-    --g-x2: 0px;
-    --g-split: 2px;
-    transform: translateX(2px);
+  45.62% {
+    transform: translateX(-1px) skewX(1deg);
   }
-  57% {
-    --g-on: 0;
-    --g-a: 40%;
-    --g-b: 52%;
-    --g-x0: 0px;
-    --g-x1: 0px;
-    --g-x2: 0px;
-    --g-split: 0px;
+  49.38% {
     transform: none;
   }
-  67% {
-    --g-on: 1;
-    --g-a: 60%;
-    --g-b: 68%;
-    --g-x0: 0px;
-    --g-x1: 8px;
-    --g-x2: 0px;
-    --g-split: 1px;
+  59.38% {
+    transform: translateX(-1px) skewX(-1deg);
+  }
+  62.5% {
+    transform: none;
+  }
+  75% {
+    transform: translateX(-1px) skewX(-1deg);
+  }
+  78.12% {
+    transform: none;
+  }
+  100%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes tear-base {
+  0% {
+    opacity: 0;
+  }
+  6.25% {
+    opacity: 0;
+  }
+  12.5% {
+    opacity: 0;
+  }
+  18.75% {
+    opacity: 1;
+  }
+  26.25% {
+    opacity: 0;
+  }
+  32.5% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0;
+  }
+  66.25% {
+    opacity: 1;
+  }
+  100%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes tear-0 {
+  0% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  6.25% {
+    opacity: 1;
     transform: translateX(-2px);
   }
-  72%,
+  12.5% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  18.75% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  26.25% {
+    opacity: 1;
+    transform: translateX(7px);
+  }
+  32.5% {
+    opacity: 1;
+    transform: translateX(-3px);
+  }
+  40% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  66.25% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
   100% {
-    --g-on: 0;
-    --g-a: 40%;
-    --g-b: 52%;
-    --g-x0: 0px;
-    --g-x1: 0px;
-    --g-x2: 0px;
-    --g-split: 0px;
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-1 {
+  0% {
+    opacity: 1;
+    transform: translateX(-8px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(-12px);
+  }
+  12.5% {
+    opacity: 1;
+    transform: translateX(-19px);
+  }
+  18.75% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  26.25% {
+    opacity: 1;
+    transform: translateX(-17px);
+  }
+  32.5% {
+    opacity: 1;
+    transform: translateX(-13px);
+  }
+  40% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(-5px);
+  }
+  66.25% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-2 {
+  0% {
+    opacity: 1;
+    transform: translateX(2px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  12.5% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  18.75% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  26.25% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  32.5% {
+    opacity: 1;
+    transform: translateX(-2px);
+  }
+  40% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  66.25% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-3 {
+  0% {
+    opacity: 1;
+    transform: translateX(-13px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+  12.5% {
+    opacity: 1;
+    transform: translateX(-17px);
+  }
+  18.75% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  26.25% {
+    opacity: 1;
+    transform: translateX(14px);
+  }
+  32.5% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+  40% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(12px);
+  }
+  66.25% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear-4 {
+  0% {
+    opacity: 1;
+    transform: translateX(3px);
+  }
+  6.25% {
+    opacity: 1;
+    transform: translateX(-6px);
+  }
+  12.5% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  18.75% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  26.25% {
+    opacity: 1;
+    transform: translateX(1px);
+  }
+  32.5% {
+    opacity: 1;
+    transform: translateX(-3px);
+  }
+  40% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(0px);
+  }
+  66.25% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+  100%,
+  100% {
+    opacity: 0;
+    transform: translateX(0px);
+  }
+}
+@keyframes tear {
+  0% {
+    transform: translateX(-4px) skewX(5deg);
+  }
+  6.25% {
+    transform: translateX(3px) skewX(-2deg);
+  }
+  12.5% {
+    transform: translateX(-4px) skewX(-1deg);
+  }
+  18.75% {
+    transform: none;
+  }
+  26.25% {
+    transform: translateX(3px) skewX(-1deg);
+  }
+  32.5% {
+    transform: translateX(-1px) skewX(4deg);
+  }
+  40% {
+    transform: none;
+  }
+  60% {
+    transform: translateX(-1px) skewX(0deg);
+  }
+  66.25% {
+    transform: none;
+  }
+  100%,
+  100% {
     transform: none;
   }
 }
 .still .g-slice {
   display: none;
 }
-.still .g-base {
-  opacity: 1;
-}
 @media (prefers-reduced-motion: reduce) {
-  .hero h1.glitch.in,
-  .hero h1.glitch.burst {
-    animation: none;
+  .hero h1.glitch,
+  .hero h1.glitch > * {
+    animation: none !important;
+  }
+  .g-slice {
+    display: none;
   }
 }
 /* your name, set apart: serif italic in the live gradient */
@@ -2991,9 +3597,7 @@ label.or {
   animation-timing-function: ease-in-out;
 }
 
-/* ---------- dot field, carried down the page ---------- */
-/* Two drifting dot layers behind everything, brightest under the header and
-   fading out further down; cards are slightly see-through so they show. */
+/* ---------- background light ---------- */
 .app {
   isolation: isolate;
 }
@@ -3003,56 +3607,61 @@ label.or {
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #0009 45%, #0004 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #0009 45%, #0004 100%);
 }
+/* Light behind the glass: two large, soft glows in the palette's colours
+   drift slowly behind the see-through cards, and a faint film grain sits
+   over everything so flat panels don't look printed on. The glows change
+   colour with the palette. Only transform and opacity move. */
 .backdrop::before,
 .backdrop::after {
   content: "";
   position: absolute;
-  inset: -60px;
+  width: 140vmax;
+  height: 140vmax;
+  border-radius: 50%;
   will-change: transform;
 }
 .backdrop::before {
-  background-image: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--c1) 55%, transparent) 0.9px,
-    transparent 1.5px
+  left: -70vmax;
+  top: -50vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--c1) 34%, transparent),
+    color-mix(in srgb, var(--c2) 12%, transparent) 55%,
+    transparent
   );
-  background-size: 22px 22px;
-  opacity: 0.32;
-  animation: dots-a 48s linear infinite;
+  animation: glow-a 38s ease-in-out infinite alternate;
 }
 .backdrop::after {
-  background-image: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--c3) 60%, transparent) 1px,
-    transparent 1.7px
+  right: -80vmax;
+  bottom: -90vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--c3) 30%, transparent),
+    color-mix(in srgb, var(--c2) 10%, transparent) 55%,
+    transparent
   );
-  background-size: 37px 37px;
-  background-position: 11px 7px;
-  opacity: 0.22;
-  animation:
-    dots-b 70s linear infinite,
-    breathe 9s ease-in-out infinite alternate;
+  animation: glow-b 46s ease-in-out infinite alternate;
 }
-@keyframes dots-a {
+@keyframes glow-a {
   to {
-    transform: translate3d(22px, -44px, 0);
+    transform: translate3d(28vmax, 22vmax, 0) scale(1.15);
   }
 }
-@keyframes dots-b {
+@keyframes glow-b {
   to {
-    transform: translate3d(-37px, -37px, 0);
+    transform: translate3d(-24vmax, -30vmax, 0) scale(0.9);
   }
 }
-@keyframes breathe {
-  from {
-    opacity: 0.12;
-  }
-  to {
-    opacity: 0.3;
-  }
+.app::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 160px 160px;
+  opacity: 0.035;
 }
 .still .backdrop::before,
 .still .backdrop::after {
@@ -3434,4 +4043,11 @@ section,
 }
 .tile > b .counter {
   font: inherit;
+}
+
+/* While a tapped page is still being built, the old one dims under the new
+   title for a moment. */
+main[data-stale] > :not(.hero) {
+  opacity: 0.35;
+  transition: opacity 0.12s;
 }
