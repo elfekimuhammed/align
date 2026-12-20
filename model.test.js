@@ -544,3 +544,124 @@ test("a linked weekly habit uses the commitment log and never chains", () => {
   assert.equal(reverted.days[day].done[stack.id], false);
   assert.equal(reverted.days[day].done.alias, false);
 });
+
+test("a commitment done twice a day closes one stack per session", () => {
+  const db = {
+    commitments: [
+      { id: "med", name: "Meditate", target: 2, unit: "times", minutes: 5 },
+    ],
+    stacks: [
+      {
+        id: "am",
+        name: "Morning",
+        steps: [{ id: "a", name: "Meditate", minutes: 0, ref: "med" }],
+      },
+      {
+        id: "pm",
+        name: "Evening",
+        steps: [{ id: "p", name: "Meditate", minutes: 0, ref: "med" }],
+      },
+    ],
+  };
+  // Tick it in the evening stack: only that stack closes, one session counted.
+  let r = tap(db, {}, "step", "p", true, "pm");
+  assert.equal(r.actual.med, 1);
+  assert.equal(r.done.pm, true);
+  assert.ok(!r.done.am);
+  assert.deepEqual(r.events.map((e) => e.kind + ":" + e.id).sort(), [
+    "commitment:med",
+    "stack:pm",
+  ]);
+  // Done on Today closes the next open stack (Morning), and completes it.
+  r = tap(db, r, "commitment", "med", true);
+  assert.equal(r.actual.med, 2);
+  assert.equal(r.done.am, true);
+  // Undo from Today reopens the last one closed, one session at a time.
+  r = tap(db, r, "commitment", "med", false);
+  assert.equal(r.actual.med, 1);
+  assert.equal(r.done.pm, false);
+  assert.equal(r.done.am, true);
+  // Done all on a stack whose habit is already ticked doesn't count it twice.
+  r = tap(db, r, "stack", "am", true);
+  assert.equal(r.actual.med, 1);
+});
+
+test("old minute-based commitments are not counted as sessions", () => {
+  const db = {
+    commitments: [{ id: "x", name: "Run", target: 30, unit: "min" }],
+    stacks: [],
+  };
+  assert.equal(tap(db, {}, "commitment", "x", true).actual.x, 30);
+});
+
+test("what helps compares a fed measure on done and not-done days", async () => {
+  const { helps, moods } = await import("./breakdown.js");
+  const c = {
+    id: "med",
+    name: "Meditate",
+    target: 1,
+    unit: "times",
+    feeds: ["f"],
+    week: [0, 1, 2, 3, 4, 5, 6],
+    start: "2026-01-01",
+  };
+  const db = {
+    commitments: [c],
+    points: [{ id: "f", name: "Focus", tags: [] }],
+    days: {},
+  };
+  const dates = [];
+  for (let i = 1; i <= 8; i++) {
+    const d = "2026-02-0" + i;
+    dates.push(d);
+    const did = i % 2 === 0;
+    db.days[d] = { ratings: { f: did ? 4 : 2 }, actual: did ? { med: 1 } : {} };
+  }
+  const opts = { due: () => true, isDone: (c, v) => v >= c.target };
+  const r = helps(db, dates, opts);
+  assert.equal(r.ready.length, 1);
+  assert.equal(r.ready[0].with, 4);
+  assert.equal(r.ready[0].without, 2);
+  assert.equal(r.ready[0].diff, 2);
+  // Too few days: it waits and says how many it still needs.
+  const w = helps(db, dates.slice(0, 3), opts);
+  assert.equal(w.ready.length, 0);
+  assert.equal(w.waiting[0].need, 3);
+  // Notes by tone.
+  db.days["2026-02-01"].notes = [{ id: "a", at: "", text: "x", tone: "good" }];
+  db.days["2026-02-02"].notes = [{ id: "b", at: "", text: "y", tone: "bad" }];
+  const m = moods(db, dates, (row) => row?.notes || []);
+  assert.deepEqual(
+    [m.good, m.bad, m.cells[0], m.cells[1], m.cells[2]],
+    [1, 1, "good", "bad", null],
+  );
+});
+
+test("widgets can rate a measure and tick one habit", () => {
+  const db = sample();
+  const p = db.points[0],
+    s = db.stacks[0],
+    x = s.steps[0];
+  const state = widgetState(db, "2026-12-19", { left: 20, startBy: "9:40 PM" });
+  assert.equal(state.plan.startBy, "9:40 PM");
+  assert.ok(state.rates.some((r) => r.id === p.id));
+  assert.ok(Array.isArray(state.score.tenets));
+  let next = applyWidget(db, { k: "r", id: p.id, day: "2026-12-19", v: 4 });
+  assert.equal(next.days["2026-12-19"].ratings[p.id], 4);
+  // Out-of-range ratings are ignored.
+  assert.equal(
+    applyWidget(next, { k: "r", id: p.id, day: "2026-12-19", v: 9 }),
+    next,
+  );
+  next = applyWidget(next, {
+    k: "t",
+    id: x.id,
+    stack: s.id,
+    day: "2026-12-19",
+    done: true,
+  });
+  assert.equal(next.days["2026-12-19"].done[x.id], true);
+  const after = widgetState(next, "2026-12-19");
+  assert.equal(after.rates.find((r) => r.id === p.id).v, 4);
+  if (s.steps.length > 1) assert.equal(after.stack.steps[0].done, true);
+});

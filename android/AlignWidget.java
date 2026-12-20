@@ -44,6 +44,7 @@ public class AlignWidget extends AppWidgetProvider {
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(c, AlignWidget.class));
         if (ids.length > 0) mgr.updateAppWidget(ids, views(c));
+        Widgets.refreshAll(c);
     }
 
     static String duration(int m) {
@@ -101,6 +102,9 @@ public class AlignWidget extends AppWidgetProvider {
             SharedPreferences p = prefs(c);
             JSONObject state = new JSONObject(p.getString("state", "{}"));
             JSONArray items = state.optJSONArray("items");
+            if (items != null && i < 0)
+                for (int j = 0; j < items.length(); j++)
+                    if (items.getJSONObject(j).optString("id").equals(expectedId)) i = j;
             if (items == null || i < 0 || i >= items.length()) return;
             JSONObject item = items.getJSONObject(i);
             if (!item.optString("id").equals(expectedId)) return;

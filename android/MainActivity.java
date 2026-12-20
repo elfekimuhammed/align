@@ -96,6 +96,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Back goes through the page first (close a dialog, return to the last
+    // tab); only when there is nothing left does the app close.
+    @Override public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
+        web.evaluateJavascript("!!(window.alignBack && window.alignBack())", handled -> {
+            if (!"true".equals(handled)) super.onBackPressed();
+        });
+    }
+
     @Override protected void onDestroy() {
         worker.shutdownNow();
         web.destroy();

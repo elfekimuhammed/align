@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="8" android:versionName="0.6.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.elfekimuhammed.align" android:versionCode="10" android:versionName="0.8.0">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
@@ -15,6 +15,42 @@
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_widget_info"/>
+    </receiver>
+    <receiver android:name=".BoardWidget" android:exported="true" android:label="ALIGN board">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_board_info"/>
+    </receiver>
+    <receiver android:name=".NextWidget" android:exported="true" android:label="ALIGN next up">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_next_info"/>
+    </receiver>
+    <receiver android:name=".ScoreWidget" android:exported="true" android:label="ALIGN score">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_score_info"/>
+    </receiver>
+    <receiver android:name=".RateWidget" android:exported="true" android:label="ALIGN rate">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_rate_info"/>
+    </receiver>
+    <receiver android:name=".StackWidget" android:exported="true" android:label="ALIGN stack">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_stack_info"/>
+    </receiver>
+    <receiver android:name=".TenetWidget" android:exported="true" android:label="ALIGN tenet">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_tenet_info"/>
     </receiver>
     <receiver android:name=".WidgetTap" android:exported="false"/>
     <service android:name=".WorkMonitor" android:exported="false" android:foregroundServiceType="location"/>

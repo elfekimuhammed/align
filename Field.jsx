@@ -1,8 +1,38 @@
 import React, { useEffect, useRef } from "react";
 
 // The geometry stays fixed across palette changes and keyboard resizes.
+// "#rrggbb" -> [r, g, b]
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const FADE = 4000;
+const LEVELS = 16;
+
 export default function Field({ colors, motion, paused = false }) {
   const ref = useRef();
+  // A new palette blends in over FADE ms, in step with the page's own fade.
+  // Kept in a ref so a change doesn't restart the drawing loop.
+  const blend = useRef(null);
+  if (!blend.current)
+    blend.current = { from: colors.map(rgb), to: colors.map(rgb), t0: 0 };
+  const mix = (now) => {
+    const b = blend.current,
+      k = Math.min(1, (now - b.t0) / FADE),
+      e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    return b.to.map((c, i) =>
+      c.map((v, j) => Math.round(b.from[i][j] + (v - b.from[i][j]) * e)),
+    );
+  };
+  const key = colors.join();
+  useEffect(() => {
+    const b = blend.current,
+      now = performance.now();
+    if (b.to.map(String).join() === colors.map(rgb).map(String).join()) return;
+    b.from = motion ? mix(now) : colors.map(rgb);
+    b.to = colors.map(rgb);
+    b.t0 = now;
+    // A still field draws once; redraw it with the new colours.
+    b.redraw?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
   useEffect(() => {
     const cv = ref.current,
       ctx = cv.getContext("2d");
@@ -55,16 +85,21 @@ export default function Field({ colors, motion, paused = false }) {
     function draw(now) {
       const still = !motion || reduce.matches;
       if (!still) frame = requestAnimationFrame(draw);
-      if (now - last < 32) return;
+      // While the page fades to a new palette, draw at half rate so the
+      // fade and the field don't both land in the same frame.
+      const fading = now - blend.current.t0 < FADE + 800;
+      if (now - last < (fading ? 48 : 32)) return;
       last = now;
       const t = still ? 8 : now / 1000;
       ctx.clearRect(0, 0, width, height);
       const sh = 0.5 + 0.5 * Math.sin(t * 0.06);
       const g = ctx.createLinearGradient(-width * sh, 0, width * (2 - sh), 0);
-      colors
-        .concat(colors[0])
-        .forEach((c, i) => g.addColorStop(i / colors.length, c));
+      const live = mix(now).map(([r, g2, b]) => `rgb(${r},${g2},${b})`);
+      live
+        .concat(live[0])
+        .forEach((c, i) => g.addColorStop(i / live.length, c));
       ctx.fillStyle = g;
+      const levels = Array.from({ length: LEVELS }, () => new Path2D());
       for (const p of points) {
         const offset = p.X - 1.5 - Math.sin(p.d + t * 0.05) * 3.5;
         const h =
@@ -79,9 +114,18 @@ export default function Field({ colors, motion, paused = false }) {
           (0.08 + 0.8 * Math.pow(bright, 1.4)) *
           Math.min(1, (height - y) / (height * 0.35));
         if (alpha < 0.02) continue;
-        ctx.globalAlpha = alpha;
-        ctx.fillRect(p.x, y, p.size, p.size);
+        // Batch dots into brightness levels: one fill per level, not per dot.
+        levels[Math.min(LEVELS - 1, Math.round(alpha * LEVELS))].rect(
+          p.x,
+          y,
+          p.size,
+          p.size,
+        );
       }
+      levels.forEach((path, i) => {
+        ctx.globalAlpha = i / LEVELS;
+        ctx.fill(path);
+      });
       ctx.globalAlpha = 1;
     }
     // All lifecycle changes share one cancellable frame chain.
@@ -96,6 +140,9 @@ export default function Field({ colors, motion, paused = false }) {
       last = -Infinity;
       draw(performance.now());
     }
+    blend.current.redraw = () => {
+      if (!motion || reduce.matches) sync();
+    };
     const resize = new ResizeObserver(sync);
     const observer = new IntersectionObserver(([entry]) => {
       if (visible !== entry.isIntersecting) {
@@ -114,6 +161,6 @@ export default function Field({ colors, motion, paused = false }) {
       reduce.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, [colors, motion, paused]);
+  }, [motion, paused]);
   return <canvas className="field" aria-hidden="true" ref={ref} />;
 }

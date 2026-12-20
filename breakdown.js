@@ -144,3 +144,85 @@ export function keeping(db, weeks, day, helpers) {
   }
   return rows;
 }
+
+// What helps: for each commitment that feeds a measure, the measure's average
+// on days the commitment was done versus days it was due and not done.
+// Needs `min` rated days on each side before it says anything.
+// Returns { ready: [...], waiting: [...] }, ready sorted by size of effect.
+export function helps(db, dates, { due, isDone, min = 3 }) {
+  const ready = [],
+    waiting = [];
+  const ok = (v) => Number.isInteger(v) && v >= 1 && v <= 5;
+  for (const c of db.commitments) {
+    if (c.archived) continue;
+    for (const mid of c.feeds || []) {
+      const m = db.points.find((p) => p.id === mid && !p.archived);
+      if (!m) continue;
+      const on = [],
+        off = [];
+      for (const d of dates) {
+        const row = db.days[d],
+          v = row?.ratings?.[mid];
+        if (!ok(v)) continue;
+        if (isDone(c, row.actual?.[c.id])) on.push(v);
+        else if (due(c, d)) off.push(v);
+      }
+      const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+      if (on.length >= min && off.length >= min)
+        ready.push({
+          c,
+          m,
+          with: mean(on),
+          without: mean(off),
+          diff: mean(on) - mean(off),
+          n: on.length + off.length,
+        });
+      else
+        waiting.push({
+          c,
+          m,
+          need: Math.max(0, min - on.length) + Math.max(0, min - off.length),
+          on: on.length,
+          off: off.length,
+        });
+    }
+  }
+  ready.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  waiting.sort((a, b) => a.need - b.need);
+  return { ready, waiting };
+}
+
+// Notes over a period: counts by tone and one cell per day
+// ("good" | "bad" | "mixed" | null), plus average rating on mostly-good and
+// mostly-bad days once each has `min` days.
+export function moods(db, dates, notesOf, min = 3) {
+  let good = 0,
+    bad = 0;
+  const cells = [],
+    lift = { good: [], bad: [] };
+  for (const d of dates) {
+    const row = db.days[d],
+      ns = notesOf(row),
+      g = ns.filter((n) => n.tone === "good").length,
+      b = ns.filter((n) => n.tone === "bad").length;
+    good += g;
+    bad += b;
+    const tone = g || b ? (g > b ? "good" : b > g ? "bad" : "mixed") : null;
+    cells.push(tone);
+    const rs = Object.values(row?.ratings || {}).filter(
+      (v) => Number.isInteger(v) && v >= 1 && v <= 5,
+    );
+    if (rs.length && (tone === "good" || tone === "bad"))
+      lift[tone].push(rs.reduce((s, x) => s + x, 0) / rs.length);
+  }
+  const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+  return {
+    good,
+    bad,
+    cells,
+    lift:
+      lift.good.length >= min && lift.bad.length >= min
+        ? { good: mean(lift.good), bad: mean(lift.bad) }
+        : null,
+  };
+}
