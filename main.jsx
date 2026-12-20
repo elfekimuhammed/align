@@ -1233,48 +1233,44 @@ function Stacks({ db, edit, update, record, mark, modal }) {
               );
             })}
           </ol>
+          <button className="ghost add" onClick={() => habitAt()}>
+            {steps.length ? "+ Add habit" : "+ Add the first habit"}
+          </button>
           {editing ? (
-            <>
-              <button className="ghost add" onClick={() => habitAt()}>
-                + Add habit
+            <div className="row stack-actions">
+              <button className="ghost" onClick={() => edit("stacks", stack)}>
+                Rename
               </button>
-              <div className="row stack-actions">
-                <button className="ghost" onClick={() => edit("stacks", stack)}>
-                  Rename
-                </button>
-                <button
-                  className="danger"
-                  onClick={() => {
-                    if (confirm("Remove this stack and its habits?"))
-                      update(
-                        "stacks",
-                        db.stacks.filter((s) => s !== stack),
-                      );
-                  }}
-                >
-                  Delete stack
-                </button>
-              </div>
-            </>
-          ) : steps.length ? (
-            <button
-              className={finished ? "chip all" : "chip go all"}
-              aria-pressed={finished}
-              onClick={() => {
-                mark("stack", stack.id, !finished);
-                if (!finished) buzz();
-              }}
-            >
-              {finished
-                ? "✓ Stack done"
-                : ticked
-                  ? "Done all · " + ticked + " of " + steps.length
-                  : "Done all"}
-            </button>
+              <button
+                className="danger"
+                onClick={() => {
+                  if (confirm("Remove this stack and its habits?"))
+                    update(
+                      "stacks",
+                      db.stacks.filter((s) => s !== stack),
+                    );
+                }}
+              >
+                Delete stack
+              </button>
+            </div>
           ) : (
-            <button className="ghost add" onClick={() => habitAt()}>
-              + Add the first habit
-            </button>
+            steps.length > 0 && (
+              <button
+                className={finished ? "chip all" : "chip go all"}
+                aria-pressed={finished}
+                onClick={() => {
+                  mark("stack", stack.id, !finished);
+                  if (!finished) buzz();
+                }}
+              >
+                {finished
+                  ? "✓ Stack done"
+                  : ticked
+                    ? "Done all · " + ticked + " of " + steps.length
+                    : "Done all"}
+              </button>
+            )
           )}
         </div>
       )}
@@ -1840,10 +1836,28 @@ function App() {
   const pending = (db.rules || []).filter(
     (r) => !r.auto && evaluate(db, today, r, status).state === "Ready",
   ).length;
+  // Tabs visited, so Android's Back steps back through them before leaving.
+  const trail = useRef([]);
   const go = (p) => {
+    if (p !== page)
+      trail.current = [...trail.current.filter((x) => x !== p), page].slice(-8);
     nav(p);
     window.scrollTo(0, 0);
   };
+  // Back closes what's open first, then returns to earlier tabs, then Today.
+  // Returns false when there's nothing left, and the app may close.
+  useEffect(() => {
+    window.alignBack = () => {
+      if (dialog) return (modal(null), true);
+      if (affirming) return (setAffirming(false), true);
+      if (selected) return (select(""), true);
+      const prev = trail.current.pop() || (page !== "Today" && "Today");
+      if (!prev) return false;
+      nav(prev);
+      window.scrollTo(0, 0);
+      return true;
+    };
+  });
   const manage = (k) => {
     setType(k);
     go("Library");

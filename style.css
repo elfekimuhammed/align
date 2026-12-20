@@ -2537,3 +2537,12 @@ label.or {
 .counter {
   font-variant-numeric: tabular-nums;
 }
+/* adding a habit sits right under the list, quiet until needed */
+.stack .ghost.add {
+  margin-top: 4px;
+  min-height: 42px;
+  color: var(--mut);
+}
+.stack .ghost.add + .chip.all {
+  margin-top: 10px;
+}
