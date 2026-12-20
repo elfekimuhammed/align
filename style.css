@@ -1575,551 +1575,774 @@ form .row label {
     0 0 0 12px color-mix(in srgb, var(--tone) 8%, transparent);
 }
 
-/* Affirmations: a deck of cards among planets, one planet per tenet. */
+/* Affirmations: a run of light posters, one per tenet. */
 @property --tone {
   syntax: "<color>";
   inherits: true;
   initial-value: #5ef6ff;
 }
-.affirm {
-  transition: --tone 1.2s ease;
-  background:
-    radial-gradient(
-      ellipse 90% 50% at 50% 42%,
-      color-mix(in srgb, var(--tone) 16%, transparent),
-      transparent
-    ),
-    radial-gradient(ellipse 120% 70% at 50% 110%, #0d1426, transparent), #04060b;
+.affirm.poster {
+  background: #030614;
+}
+.affirm-top {
+  z-index: 1;
 }
 .affirm-top small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: rgba(233, 238, 247, 0.75);
 }
 .affirm-top button {
   min-width: 40px;
   min-height: 40px;
   border-color: transparent;
-  color: var(--mut);
+  color: rgba(233, 238, 247, 0.7);
 }
-.space {
+.lights {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  /* Its own stacking context, so the layers' order stays beneath the words. */
+  isolation: isolate;
+  z-index: 0;
 }
-.stars {
+/* Each poster's light is painted once; it only fades and drifts. */
+.light {
   position: absolute;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
-  border-radius: 50%;
-  animation: twinkle 5s ease-in-out infinite alternate;
-}
-.stars.s1 {
-  animation-duration: 7s;
-  animation-delay: -3s;
-}
-@keyframes twinkle {
-  from {
-    opacity: 0.35;
-  }
-}
-/* A planet: a sphere in its colour, lit from the top left, with a surface
-   that depends on its kind. Everything is drawn once; only transforms move. */
-.planet {
-  position: absolute;
-  width: var(--s);
-  height: var(--s);
-}
-.space .planet {
-  opacity: 0.38;
-  filter: saturate(0.6);
+  left: -5%;
+  top: -5%;
+  width: 110%;
+  height: 110%;
+  opacity: 0;
+  scale: 1.14;
   transition:
-    opacity 1.2s ease,
-    filter 1.2s ease,
-    scale 1.2s cubic-bezier(0.2, 0.8, 0.2, 1);
-  animation: drift calc(22s + var(--k) * 5s) ease-in-out infinite alternate;
+    opacity 1.4s ease,
+    scale 2.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: light-drift 16s ease-in-out infinite alternate paused;
 }
-.space .planet.seen {
-  opacity: 0.6;
-}
-.space .planet.lit {
+.light.on {
   opacity: 1;
-  filter: none;
-  scale: 1.12;
+  scale: 1;
+  z-index: 2;
+  animation-play-state: running;
 }
-@keyframes drift {
+@keyframes light-drift {
   to {
-    translate: calc(10px - var(--k) * 4px) calc(14px - var(--k) * 6px);
+    transform: scale(1.08) rotate(1.5deg) translate(-1.5%, 1.2%);
   }
 }
-.planet b {
+.affirm .grain {
   position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  overflow: hidden;
-  background: radial-gradient(
-    circle at 50% 50%,
-    color-mix(in srgb, var(--p) 80%, #fff) 0,
-    var(--p) 45%,
-    color-mix(in srgb, var(--p) 55%, #04060b) 100%
-  );
-  box-shadow: 0 0 calc(var(--s) * 0.4)
-    color-mix(in srgb, var(--p) 32%, transparent);
-}
-/* Light and shadow over the surface. */
-.planet b::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 30% 26%,
-    rgba(255, 255, 255, 0.32) 0,
-    transparent 24%,
-    transparent 42%,
-    rgba(2, 3, 6, 0.74) 84%
-  );
-}
-.planet b > i {
-  position: absolute;
-  inset: 0;
-}
-/* Storm giant: bands and one great storm. */
-.planet.giant b > i {
-  background:
-    radial-gradient(
-      ellipse 22% 11% at 62% 62%,
-      color-mix(in srgb, var(--p) 35%, #ffd9c2) 0 45%,
-      color-mix(in srgb, var(--p) 60%, #000) 55%,
-      transparent 70%
-    ),
-    repeating-linear-gradient(
-      0deg,
-      transparent 0 7%,
-      rgba(255, 255, 255, 0.1) 7% 10%,
-      transparent 10% 16%,
-      rgba(0, 0, 0, 0.16) 16% 21%
-    );
-}
-/* Rock: duller, pocked with craters. */
-.planet.rock b {
-  background: radial-gradient(
-    circle at 50% 50%,
-    color-mix(in srgb, var(--p) 55%, #c9c4bb) 0,
-    color-mix(in srgb, var(--p) 60%, #6b6660) 55%,
-    color-mix(in srgb, var(--p) 40%, #1b1a18) 100%
-  );
-  box-shadow: 0 0 calc(var(--s) * 0.2)
-    color-mix(in srgb, var(--p) 20%, transparent);
-}
-.planet.rock b > i {
-  background:
-    radial-gradient(
-      circle at 34% 40%,
-      rgba(0, 0, 0, 0.32) 0 7%,
-      rgba(255, 255, 255, 0.14) 8% 9%,
-      transparent 10%
-    ),
-    radial-gradient(
-      circle at 62% 30%,
-      rgba(0, 0, 0, 0.28) 0 4%,
-      rgba(255, 255, 255, 0.12) 5% 6%,
-      transparent 7%
-    ),
-    radial-gradient(
-      circle at 58% 66%,
-      rgba(0, 0, 0, 0.3) 0 10%,
-      rgba(255, 255, 255, 0.12) 11% 12%,
-      transparent 13%
-    ),
-    radial-gradient(
-      circle at 26% 70%,
-      rgba(0, 0, 0, 0.25) 0 3%,
-      transparent 4%
-    ),
-    radial-gradient(
-      circle at 76% 50%,
-      rgba(0, 0, 0, 0.25) 0 3.5%,
-      transparent 4.5%
-    ),
-    radial-gradient(
-      circle at 44% 18%,
-      rgba(0, 0, 0, 0.22) 0 2.5%,
-      transparent 3.5%
-    );
-}
-/* Ringed: faint bands, two rings with a gap between them. */
-.planet.ringed b > i {
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0 12%,
-    rgba(255, 255, 255, 0.08) 12% 15%
-  );
-}
-.planet .ring {
-  position: absolute;
-  left: -34%;
-  right: -34%;
-  top: 38%;
-  height: 24%;
-  border-radius: 50%;
-  border: max(1.5px, calc(var(--s) * 0.045)) solid
-    color-mix(in srgb, var(--p) 50%, #fff);
-  opacity: 0.8;
-}
-.planet .ring.outer {
-  left: -58%;
-  right: -58%;
-  top: 32%;
-  height: 36%;
-  border-width: max(1px, calc(var(--s) * 0.018));
-  opacity: 0.45;
-}
-.planet .ring.front {
-  clip-path: inset(50% 0 0 0);
-}
-/* Ice: pale, with polar caps and a thin bright atmosphere. */
-.planet.ice b {
-  background: radial-gradient(
-    circle at 50% 50%,
-    #f4fbff 0,
-    color-mix(in srgb, var(--p) 45%, #e8f4ff) 50%,
-    color-mix(in srgb, var(--p) 55%, #0b1422) 100%
-  );
-  box-shadow:
-    0 0 0 max(1px, calc(var(--s) * 0.02)) color-mix(in srgb, var(--p) 40%, #fff),
-    0 0 calc(var(--s) * 0.5) color-mix(in srgb, var(--p) 40%, transparent);
-}
-.planet.ice b > i {
-  background:
-    radial-gradient(
-      ellipse 58% 20% at 50% 0,
-      rgba(255, 255, 255, 0.85),
-      transparent 75%
-    ),
-    radial-gradient(
-      ellipse 50% 16% at 50% 100%,
-      rgba(255, 255, 255, 0.7),
-      transparent 75%
-    ),
-    repeating-linear-gradient(
-      -30deg,
-      transparent 0 14%,
-      rgba(255, 255, 255, 0.12) 14% 15%
-    );
-}
-/* Crescent: a world seen from its night side, only a rim lit. */
-.planet.crescent b::after {
-  background: radial-gradient(
-    circle at 128% 40%,
-    transparent 56%,
-    rgba(2, 3, 6, 0.6) 61%,
-    rgba(2, 3, 6, 0.96) 70%
-  );
-}
-.planet.crescent b {
-  box-shadow:
-    calc(var(--s) * 0.06) 0 calc(var(--s) * 0.3)
-      color-mix(in srgb, var(--p) 45%, transparent),
-    0 0 calc(var(--s) * 0.7) color-mix(in srgb, var(--p) 14%, transparent);
-}
-/* Swirl: marbled clouds. */
-.planet.swirl b > i {
-  inset: -10%;
-  background:
-    repeating-conic-gradient(
-      from 20deg at 38% 62%,
-      rgba(255, 255, 255, 0.16) 0 7deg,
-      transparent 7deg 19deg,
-      rgba(0, 0, 0, 0.2) 19deg 27deg,
-      transparent 27deg 40deg
-    ),
-    radial-gradient(
-      circle at 70% 30%,
-      rgba(255, 255, 255, 0.18),
-      transparent 35%
-    );
-  filter: blur(calc(var(--s) * 0.025));
-}
-/* Moons: a calm world with two moons going round. */
-.planet.moons b > i {
-  background: linear-gradient(
-    170deg,
-    rgba(255, 255, 255, 0.1) 0 30%,
-    transparent 30% 55%,
-    rgba(0, 0, 0, 0.14) 55% 70%,
-    transparent 70%
-  );
-}
-.planet .moons {
-  position: absolute;
-  inset: -36%;
-  animation: spin 24s linear infinite;
-}
-.planet .moons i {
-  position: absolute;
-  top: 6%;
-  left: 46%;
-  width: 14%;
-  height: 14%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff, #9aa3b5 55%, #2a3040);
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.3);
-}
-.planet .moons i + i {
-  top: auto;
-  left: auto;
-  bottom: 14%;
-  right: 4%;
-  width: 8%;
-  height: 8%;
-}
-/* Star: a hot core with a slow corona. */
-.planet.star b {
-  background: radial-gradient(
-    circle,
-    #fff 0,
-    color-mix(in srgb, var(--p) 40%, #fff) 30%,
-    var(--p) 62%,
-    color-mix(in srgb, var(--p) 70%, #000) 100%
-  );
-  box-shadow:
-    0 0 calc(var(--s) * 0.3) color-mix(in srgb, var(--p) 80%, #fff),
-    0 0 calc(var(--s) * 0.9) color-mix(in srgb, var(--p) 45%, transparent);
-}
-.planet.star b::after {
-  background: none;
-}
-.planet.star::before {
-  content: "";
-  position: absolute;
-  inset: -45%;
-  border-radius: 50%;
-  background: repeating-conic-gradient(
-    color-mix(in srgb, var(--p) 40%, transparent) 0 3deg,
-    transparent 3deg 14deg
-  );
-  -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%);
-  mask: radial-gradient(circle, #000 30%, transparent 70%);
-  animation: spin 60s linear infinite;
-}
-/* The deck. */
-.deck {
-  position: relative;
-  flex: 1;
-  display: grid;
-  place-items: center;
-  padding: 0 36px 96px;
-  cursor: pointer;
-}
-.card {
-  grid-area: 1 / 1;
-  position: relative;
-  width: 100%;
-  max-width: 330px;
-  min-height: min(500px, 64vh);
-  display: flex;
-  flex-direction: column;
-  padding: 22px 22px 20px;
-  border-radius: 24px;
-  background: linear-gradient(
-    165deg,
-    rgba(20, 28, 44, 0.86),
-    rgba(6, 9, 16, 0.94)
-  );
-  box-shadow:
-    0 30px 80px -24px color-mix(in srgb, var(--tone) 60%, transparent),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-  animation: card-in 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: conic-gradient(
-    from 210deg,
-    var(--tone),
-    var(--c2),
-    var(--c1),
-    var(--c3),
-    var(--tone)
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  inset: -40px;
+  animation: grain 0.9s steps(6) infinite;
   pointer-events: none;
+  opacity: 0.22;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-@keyframes card-in {
+@keyframes grain {
+  25% {
+    transform: translate(-18px, 9px);
+  }
+  50% {
+    transform: translate(11px, -15px);
+  }
+  75% {
+    transform: translate(-7px, 20px);
+  }
+}
+/* Transitions between posters. The card being left stays beneath at full
+   strength (.was) while the new one (.on) is revealed over it. Each move
+   draws its own angle (--fa), size (--fs), pace (--ft), hue (--fh),
+   direction (--dx, --dy), turn (--rot), zoom (--zs, --zo) and split axis
+   (--sx, --sy, --sa), so the same transition never plays the same way twice.
+   They move with scale, rotate and translate, leaving transform to the
+   light's slow drift. */
+.light.was {
+  opacity: 1;
+  scale: 1;
+  z-index: 1;
+  transition: none;
+}
+.light.on[class*="in-"] {
+  transition: none;
+  animation-name: var(--in), light-drift;
+  animation-duration: calc(var(--d, 1.2s) * var(--ft, 1)), 16s;
+  animation-timing-function:
+    var(--ease, cubic-bezier(0.6, 0, 0.25, 1)), ease-in-out;
+  animation-fill-mode: both, none;
+  animation-iteration-count: 1, infinite;
+  animation-direction: normal, alternate;
+}
+.light.was[class*="out-"] {
+  animation: var(--out, none) calc(var(--od, 1s) * var(--ft, 1))
+    var(--oease, cubic-bezier(0.5, 0, 0.75, 0)) both;
+}
+@property --b {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --k {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fx-k {
+  from {
+    --k: 0;
+  }
+  to {
+    --k: 1;
+  }
+}
+@keyframes fx-b {
+  from {
+    --b: 0%;
+  }
+  to {
+    --b: 116%;
+  }
+}
+/* Light that rides the edge of a reveal: the same box as a poster. */
+.fx-glow {
+  position: absolute;
+  left: -5%;
+  top: -5%;
+  width: 110%;
+  height: 110%;
+  z-index: 3;
+  pointer-events: none;
+  filter: blur(4px);
+}
+
+/* Iris: a circle opening from where you tapped, a ring of light on its edge. */
+.light.in-iris {
+  --in: iris;
+  --d: 1.5s;
+}
+@keyframes iris {
+  from {
+    clip-path: circle(0px at var(--ox) var(--oy));
+  }
+  to {
+    clip-path: circle(110vmax at var(--ox) var(--oy));
+  }
+}
+.fx-ring {
+  position: absolute;
+  left: var(--ox);
+  top: var(--oy);
+  z-index: 3;
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 0 26px var(--tone),
+    inset 0 0 26px var(--tone);
+  animation: fx-ring calc(1.5s * var(--ft, 1)) cubic-bezier(0.6, 0, 0.25, 1)
+    both;
+}
+@keyframes fx-ring {
+  from {
+    --r: 0px;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  to {
+    --r: 110vmax;
+    opacity: 0;
+  }
+}
+
+/* Sweep: a soft edge crosses at a random angle with a band of light on it. */
+.light.in-sweep {
+  --in: fx-b;
+  --d: 1.2s;
+  -webkit-mask-image: linear-gradient(
+    var(--fa),
+    #000 calc(var(--b) - 14%),
+    transparent var(--b)
+  );
+  mask-image: linear-gradient(
+    var(--fa),
+    #000 calc(var(--b) - 14%),
+    transparent var(--b)
+  );
+}
+.g-sweep {
+  background: linear-gradient(
+    var(--fa),
+    transparent calc(var(--b) - 16%),
+    color-mix(in srgb, var(--tone) 60%, transparent) calc(var(--b) - 9%),
+    rgba(255, 255, 255, 0.9) calc(var(--b) - 7%),
+    color-mix(in srgb, var(--tone) 60%, transparent) calc(var(--b) - 5%),
+    transparent calc(var(--b) + 1%)
+  );
+  animation:
+    fx-b calc(1.2s * var(--ft, 1)) cubic-bezier(0.6, 0, 0.25, 1) both,
+    fx-fade calc(1.2s * var(--ft, 1)) ease-in both;
+}
+@keyframes fx-fade {
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* Zoom: the old light rushes past or falls away; the new one comes from the
+   other side. */
+.light.in-zoom {
+  --in: zoom-in;
+  --d: 1.3s;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.light.out-zoom {
+  --out: zoom-out;
+  z-index: 3;
+}
+@keyframes zoom-in {
+  from {
+    scale: var(--zs);
+    opacity: 0;
+    filter: blur(10px);
+  }
+}
+@keyframes zoom-out {
+  to {
+    scale: var(--zo);
+    opacity: 0;
+    filter: blur(14px);
+  }
+}
+
+/* Blinds: slats of a random width and angle fill in. */
+.light.in-blinds {
+  --in: fx-k;
+  --d: 1.1s;
+  -webkit-mask-image: repeating-linear-gradient(
+    var(--fa),
+    #000 0 calc(var(--fs) * var(--k)),
+    transparent 0 var(--fs)
+  );
+  mask-image: repeating-linear-gradient(
+    var(--fa),
+    #000 0 calc(var(--fs) * var(--k)),
+    transparent 0 var(--fs)
+  );
+}
+
+/* Ripple: rings spread from the tap and fill in. */
+.light.in-ripple {
+  --in: fx-k;
+  --d: 1.4s;
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  -webkit-mask-image:
+    repeating-radial-gradient(
+      circle at var(--ox) var(--oy),
+      #000 0 calc(var(--fs) * var(--k) * var(--k)),
+      transparent 0 var(--fs)
+    ),
+    radial-gradient(
+      circle at var(--ox) var(--oy),
+      #000 calc(var(--k) * 130vmax - 12vmax),
+      transparent calc(var(--k) * 130vmax)
+    );
+  mask-image:
+    repeating-radial-gradient(
+      circle at var(--ox) var(--oy),
+      #000 0 calc(var(--fs) * var(--k) * var(--k)),
+      transparent 0 var(--fs)
+    ),
+    radial-gradient(
+      circle at var(--ox) var(--oy),
+      #000 calc(var(--k) * 130vmax - 12vmax),
+      transparent calc(var(--k) * 130vmax)
+    );
+}
+
+/* Radar: an arm of light turns about the tap from a random start. */
+.light.in-radar {
+  --in: fx-k;
+  --d: 1.3s;
+  --ease: cubic-bezier(0.45, 0, 0.3, 1);
+  -webkit-mask-image: conic-gradient(
+    from var(--fa) at var(--ox) var(--oy),
+    #000 calc(var(--k) * 390deg - 30deg),
+    transparent calc(var(--k) * 390deg)
+  );
+  mask-image: conic-gradient(
+    from var(--fa) at var(--ox) var(--oy),
+    #000 calc(var(--k) * 390deg - 30deg),
+    transparent calc(var(--k) * 390deg)
+  );
+}
+.g-radar {
+  background: conic-gradient(
+    from var(--fa) at var(--ox) var(--oy),
+    transparent calc(var(--k) * 390deg - 34deg),
+    rgba(255, 255, 255, 0.75) calc(var(--k) * 390deg - 28deg),
+    color-mix(in srgb, var(--tone) 50%, transparent)
+      calc(var(--k) * 390deg - 24deg),
+    transparent calc(var(--k) * 390deg - 14deg)
+  );
+  animation:
+    fx-k calc(1.3s * var(--ft, 1)) cubic-bezier(0.45, 0, 0.3, 1) both,
+    fx-fade calc(1.3s * var(--ft, 1)) ease-in both;
+}
+
+/* Split: the new poster opens like doors, across or up and down, a line of
+   light on each edge. */
+.light.in-split {
+  --in: fx-k;
+  --d: 1.2s;
+  --ease: cubic-bezier(0.7, 0, 0.2, 1);
+  clip-path: inset(
+    calc(var(--sy) * (50% - var(--k) * 50%))
+      calc(var(--sx) * (50% - var(--k) * 50%))
+  );
+}
+.g-split {
+  background: linear-gradient(
+    var(--sa),
+    transparent calc(50% - var(--k) * 50% - 1.5%),
+    rgba(255, 255, 255, 0.9) calc(50% - var(--k) * 50%),
+    transparent calc(50% - var(--k) * 50% + 1.5%),
+    transparent calc(50% + var(--k) * 50% - 1.5%),
+    rgba(255, 255, 255, 0.9) calc(50% + var(--k) * 50%),
+    transparent calc(50% + var(--k) * 50% + 1.5%)
+  );
+  animation:
+    fx-k calc(1.2s * var(--ft, 1)) cubic-bezier(0.7, 0, 0.2, 1) both,
+    fx-fade calc(1.2s * var(--ft, 1)) ease-in both;
+}
+
+/* Flash: the old light flares out and the new one burns in from white. */
+.light.in-flash {
+  --in: flash-in;
+  --d: 1.3s;
+  --ease: ease-out;
+}
+.light.out-flash {
+  --out: flash-out;
+  --od: 0.5s;
+}
+@keyframes flash-in {
   from {
     opacity: 0;
-    transform: translateY(26px) scale(0.93) rotate(2deg);
+    filter: brightness(3) saturate(0.4) blur(24px);
+  }
+  25% {
+    opacity: 1;
   }
 }
-.card.behind {
-  background: #0a0f19;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  transform: rotate(-4deg) translateY(-10px) scale(0.97);
-  animation: none;
+@keyframes flash-out {
+  to {
+    filter: brightness(2.6) blur(18px);
+  }
 }
-.card.behind::before,
-.card.behind.two::before {
-  display: none;
+.g-flash {
+  filter: none;
+  background: radial-gradient(
+    circle at var(--ox) var(--oy),
+    #fff,
+    color-mix(in srgb, var(--tone) 70%, transparent) 30%,
+    transparent 75%
+  );
+  animation: flash calc(0.9s * var(--ft, 1)) ease-out both;
 }
-.card.behind.two {
-  transform: rotate(3.5deg) translateY(-4px) scale(0.95);
-  opacity: 0.7;
+@keyframes flash {
+  from {
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
 }
-.card .sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  overflow: hidden;
+
+/* Push: the new poster slides in from a random side and pushes the old one
+   back into the dark. */
+.light.in-push {
+  --in: push-in;
+  --d: 1.1s;
+  --ease: cubic-bezier(0.75, 0, 0.2, 1);
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.6);
+}
+.light.out-push {
+  --out: push-out;
+  --od: 1.1s;
+  --oease: cubic-bezier(0.75, 0, 0.2, 1);
+}
+@keyframes push-in {
+  from {
+    translate: calc(var(--dx) * 100%) calc(var(--dy) * 100%);
+  }
+}
+@keyframes push-out {
+  to {
+    translate: calc(var(--dx) * -35%) calc(var(--dy) * -35%);
+    filter: brightness(0.35) blur(4px);
+  }
+}
+
+/* Twist: the old light turns away as the new one turns in, either way. */
+.light.in-twist {
+  --in: twist-in;
+  --d: 1.4s;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.light.out-twist {
+  --out: twist-out;
+  --od: 0.9s;
+}
+@keyframes twist-in {
+  from {
+    rotate: var(--rot);
+    scale: 1.5;
+    opacity: 0;
+    filter: blur(16px);
+  }
+}
+@keyframes twist-out {
+  to {
+    rotate: calc(var(--rot) * -1);
+    scale: 0.7;
+    opacity: 0;
+    filter: blur(10px);
+  }
+}
+
+/* Glitch: a short torn, colour-split cut in a random hue. */
+.light.in-glitch {
+  --in: glitch-in;
+  --d: 0.7s;
+  --ease: steps(1);
+}
+.light.out-glitch {
+  --out: glitch-out;
+  --od: 0.7s;
+  --oease: steps(1);
+}
+@keyframes glitch-in {
+  0% {
+    clip-path: inset(10% 0 70% 0);
+    translate: -6%;
+    filter: hue-rotate(var(--fh)) saturate(2);
+  }
+  12% {
+    clip-path: inset(55% 0 20% 0);
+    translate: 5%;
+  }
+  24% {
+    clip-path: inset(0 0 45% 0);
+    translate: -3%;
+    filter: hue-rotate(calc(var(--fh) * -0.7)) saturate(2);
+  }
+  36% {
+    clip-path: inset(30% 0 0 0);
+    translate: 2%;
+  }
+  48% {
+    clip-path: inset(0 0 10% 0);
+    translate: -1%;
+    filter: none;
+  }
+  60% {
+    clip-path: inset(0);
+    translate: 1.5%;
+  }
+  72%,
+  100% {
+    clip-path: inset(0);
+    translate: none;
+    filter: none;
+  }
+}
+@keyframes glitch-out {
+  0% {
+    translate: 4%;
+    filter: hue-rotate(calc(var(--fh) * -1));
+  }
+  20% {
+    translate: -5%;
+    scale: 1 1.04;
+  }
+  40% {
+    translate: 2%;
+    opacity: 0.6;
+  }
+  60%,
+  100% {
+    opacity: 0;
+  }
+}
+/* The words being left blur away and spread out above the new ones. */
+.words.leaving {
   pointer-events: none;
 }
-/* The sheen slides as a transform, so it never repaints the card. */
-.card .sheen::before {
-  content: "";
+.words.leaving:not(.ring) {
   position: absolute;
-  top: 0;
+  left: 0;
+  right: 0;
+  top: 72px;
   bottom: 0;
-  left: -100%;
-  width: 300%;
-  background: linear-gradient(
-    115deg,
-    transparent 38%,
-    rgba(255, 255, 255, 0.07) 46%,
-    color-mix(in srgb, var(--c1) 12%, transparent) 50%,
-    transparent 58%
-  );
-  animation: sheen 6s ease-in-out infinite;
 }
-@keyframes sheen {
-  from {
-    transform: translateX(22%);
-  }
+.words.leaving > * {
+  animation: words-out 0.6s cubic-bezier(0.5, 0, 0.75, 0) both;
+}
+.words.side.leaving > h2 {
+  animation-name: words-out-side;
+}
+@keyframes words-out {
   to {
-    transform: translateX(-22%);
+    opacity: 0;
+    filter: blur(12px);
+    letter-spacing: 0.3em;
+    transform: translateY(-8px);
   }
 }
-.card-head {
+@keyframes words-out-side {
+  to {
+    opacity: 0;
+    filter: blur(12px);
+    letter-spacing: 0.3em;
+    transform: rotate(180deg) translateY(8px);
+  }
+}
+/* New words wait for the reveal to be under way. */
+.words[class*="after-"] > * {
+  animation-delay: calc(0.55s * var(--ft, 1) + var(--n, 0) * 0.16s);
+}
+/* Progress: a thin line per card along the foot. */
+.aff-progress {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 26px;
   display: flex;
-  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
 }
-.card-head small {
-  font: var(--mono);
-  color: var(--mut);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+.aff-progress i {
+  flex: 1;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
 }
-.card-sky {
+.aff-progress i::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.aff-progress i[data-on]::after {
+  transform: scaleX(1);
+}
+/* The words, set like a poster in one of a few layouts. */
+.words {
   position: relative;
   flex: 1;
-  min-height: 190px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 18px 28px 118px;
+  cursor: pointer;
+  text-shadow: 0 2px 28px rgba(0, 0, 0, 0.35);
 }
-.card-sky .planet {
-  position: relative;
-  animation: float 6s ease-in-out infinite alternate;
+.words > * {
+  animation: words-in 1.2s calc(0.25s + var(--n, 0) * 0.18s)
+    cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-@keyframes float {
-  to {
-    translate: 0 -8px;
+.words > :nth-child(2) {
+  --n: 1;
+}
+.words > :nth-child(3) {
+  --n: 2;
+}
+.words > :nth-child(4) {
+  --n: 3;
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(10px);
   }
 }
-.card-sky .orbit {
-  position: absolute;
-  width: 250px;
-  height: 84px;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+/* The name closes in from wide tracking as it sharpens. */
+.words > h2 {
+  animation-name: words-track;
+  animation-duration: 1.6s;
 }
-@keyframes spin {
-  to {
-    rotate: 360deg;
+@keyframes words-track {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+    letter-spacing: 0.4em;
   }
 }
-.card h2 {
-  margin: 6px 0 0;
-  text-align: center;
+.words h2 {
+  margin: 0;
   font:
-    700 clamp(38px, 12vw, 52px) / 1 "Space Grotesk Variable",
+    300 clamp(34px, 10.5vw, 48px) / 1.04 "Space Grotesk Variable",
     sans-serif;
-  letter-spacing: -0.04em;
-  text-shadow: 0 0 30px color-mix(in srgb, var(--tone) 45%, transparent);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
-.card p {
-  margin: 14px auto 0;
+.words p {
+  margin: 18px 0 0;
   max-width: 24ch;
-  text-align: center;
   font:
-    italic 400 clamp(19px, 5.6vw, 23px) / 1.35 Georgia,
-    "Times New Roman",
-    serif;
-  color: #dde4f0;
-}
-.card-dots {
-  display: flex;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 22px;
-}
-.card-dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
-  transition: all 0.4s;
-}
-.card-dots i.on {
-  width: 18px;
-  border-radius: 3px;
-  background: var(--c);
-  box-shadow: 0 0 8px var(--c);
-}
-.card.all ul {
-  flex: 1;
-  margin: 18px 0 20px;
-  padding: 0;
-  list-style: none;
-}
-.card.all li {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 11px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  animation: card-in 0.7s calc(0.15s + var(--k) * 120ms) both;
-}
-.card.all li .planet {
-  position: relative;
-  flex: none;
-}
-.card.all b {
-  display: block;
-  font:
-    700 24px/1.05 "Space Grotesk Variable",
+    400 18px/1.45 "Space Grotesk Variable",
     sans-serif;
+  color: rgba(240, 244, 252, 0.92);
+}
+.words .kicker {
+  font: var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(233, 238, 247, 0.7);
+}
+/* Low: heavy, tight capitals near the foot, the line beneath. */
+.words.low {
+  justify-content: flex-end;
+}
+.words.low h2 {
+  font-weight: 700;
+  font-size: clamp(42px, 13.5vw, 62px);
+  line-height: 0.94;
   letter-spacing: -0.02em;
 }
-.card.all em {
-  display: block;
-  margin-top: 3px;
-  font:
-    italic 400 15px/1.3 Georgia,
-    serif;
-  color: #b9c3d4;
+/* High: light, wide capitals near the top, the line beneath. */
+.words.high {
+  padding-top: 7vh;
 }
-.card.all .primary {
+.words.high h2 {
+  letter-spacing: 0.06em;
+}
+/* Side: the line up top beside a rule, the name standing up the side. */
+.words.side p {
+  order: -1;
+  margin: 8px 0 0;
+  padding-left: 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.5);
+  font-size: 16px;
+}
+.words.side h2 {
+  margin-top: auto;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  max-height: 62vh;
+  font-size: clamp(40px, 12vw, 56px);
+  line-height: 1;
+}
+.words.side > h2 {
+  animation-name: words-up;
+}
+@keyframes words-up {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: rotate(180deg) translateY(-14px);
+  }
+}
+.words.side .kicker {
+  margin-top: 14px;
+}
+/* Ring: the words centred inside the ring of light (its centre sits at
+   32% of the height). */
+.words.ring {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 64vh;
+  padding: 0 70px;
+}
+.words.ring h2 {
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  font-size: clamp(24px, 7.4vw, 34px);
+}
+.words.ring p {
+  margin-top: 10px;
+  font-size: 15px;
+}
+.words.ring .kicker {
+  margin-bottom: 10px;
+}
+/* All together: the list of tenets, like a poster's credits. */
+.complete .words h2 {
+  margin-top: auto;
+}
+.complete .words ul {
+  margin: 22px 0 26px;
+  padding: 0;
+  list-style: none;
+  font:
+    400 18px/1.55 "Space Grotesk Variable",
+    sans-serif;
+}
+.complete .words .primary {
+  align-self: stretch;
   min-height: 54px;
+}
+.complete .words {
+  padding-bottom: 60px;
+}
+
+.affirm.poster .affirm-tap {
+  left: auto;
+  right: 22px;
+  bottom: 44px;
+  transform: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.8);
+}
+.affirm.poster .affirm-tap i {
+  width: 18px;
+  height: 1px;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  position: relative;
+}
+.affirm.poster .affirm-tap i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-top: 1px solid #fff;
+  border-right: 1px solid #fff;
+  transform: rotate(45deg);
 }
 .aff-skip {
   position: absolute;
@@ -2143,7 +2366,6 @@ form .row label {
 .affirm.still *::before,
 .affirm.still *::after {
   animation: none !important;
-  transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .affirm *,
