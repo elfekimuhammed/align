@@ -70,7 +70,7 @@ import {
 const key = "align.personal.v1",
   labels = {
     tenets: "Tenet",
-    points: "Measure",
+    points: "Vital",
     commitments: "Commitment",
     stacks: "Stack",
   },
@@ -310,7 +310,7 @@ const plus = (
 function Setup({ db, edit, nav, hide }) {
   const steps = [
     ["tenets", "Write a tenet", "A principle you hold yourself to."],
-    ["points", "Add a measure", "A question you rate 1 to 5 each day."],
+    ["points", "Add a vital", "A question you rate 1 to 5 each day."],
     [
       "commitments",
       "Set a commitment",
@@ -633,7 +633,7 @@ function Editor({ type, item, db, save, close }) {
       )}
       {type === "commitments" && db.points.some(active) && (
         <>
-          <label>Feeds a measure · optional</label>
+          <label>Feeds a vital · optional</label>
           <div className="choices">
             {db.points.filter(active).map((m) => {
               const on = (x.feeds || []).includes(m.id);
@@ -655,12 +655,12 @@ function Editor({ type, item, db, save, close }) {
       {/* A commitment that feeds measures takes their tenets. */}
       {type === "commitments" && feedsOf(db, x).length > 0 && (
         <>
-          <label>Tenets · from its measures</label>
+          <label>Tenets · from its vitals</label>
           <p className="hint">
             {getTags(
               db,
               syncTenets({ ...db, commitments: [x] }).commitments[0],
-            ) || "Its measures aren't linked to a tenet yet."}
+            ) || "Its vitals aren't linked to a tenet yet."}
           </p>
         </>
       )}
@@ -746,7 +746,7 @@ function linksOf(db, type, x) {
     names(db.stacks.filter((s) => s.steps.some((st) => st.ref === c.id)));
   if (type === "tenets")
     return [
-      ["Measures", names(db.points.filter((p) => p.tags.includes(x.id)))],
+      ["Vitals", names(db.points.filter((p) => p.tags.includes(x.id)))],
       [
         "Commitments",
         names(db.commitments.filter((c) => c.tags.includes(x.id))),
@@ -802,13 +802,6 @@ function Library({ db, update, edit, type, setType }) {
             <div className="lib-tools">
               <button
                 className="icon-btn"
-                aria-label={"Edit " + x.name}
-                onClick={() => edit(type, x)}
-              >
-                {glyph("edit")}
-              </button>
-              <button
-                className="icon-btn"
                 aria-label={"Move " + x.name + " up"}
                 disabled={!i}
                 onClick={() => move(i, i - 1)}
@@ -822,6 +815,15 @@ function Library({ db, update, edit, type, setType }) {
                 onClick={() => move(i, i + 1)}
               >
                 {glyph("down")}
+              </button>
+            </div>
+            <div className="lib-tools">
+              <button
+                className="icon-btn"
+                aria-label={"Edit " + x.name}
+                onClick={() => edit(type, x)}
+              >
+                {glyph("edit")}
               </button>
               <button
                 className="icon-btn"
@@ -1333,7 +1335,7 @@ function Today({
             );
           })()}
           <Panel
-            title="Daily measures"
+            title="Daily vitals"
             action={<button onClick={() => manage("points")}>Customize</button>}
           >
             <p>5 means I handled it the way I wanted.</p>
@@ -1406,7 +1408,7 @@ function Today({
               </article>
             ))}
             {!measures.length && (
-              <button onClick={() => edit("points")}>Add a measure</button>
+              <button onClick={() => edit("points")}>Add a vital</button>
             )}
           </Panel>
           <DailySignals key={day} {...{ record, patch, status }} />
@@ -1467,9 +1469,9 @@ function QuickNote({ save }) {
         onClick={() => setOpen(true)}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
-          <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+          <path d="M5 3h10l4 4v14H5z" />
+          <path d="M15 3v4h4M8.5 11h7M8.5 14.5h7M8.5 18h4" />
         </svg>
-        <span>Note</span>
       </button>
       {saved > 0 && (
         <div className="qn-toast" role="status" key={saved}>
@@ -2321,7 +2323,7 @@ const Analysis = React.memo(function Analysis({ db, day }) {
             </div>
           </div>
         )}
-        {!all.length && <p>Rate a measure on Today to start your history.</p>}
+        {!all.length && <p>Rate a vital on Today to start your history.</p>}
       </div>
       {tenets.length > 0 && (
         <div className="signals" key={"s" + period}>
@@ -2350,13 +2352,13 @@ const Analysis = React.memo(function Analysis({ db, day }) {
       {lines.lines.length > 0 && (
         <div className="measures" key={"q" + period}>
           <div className="row readout-head">
-            <h2>Measures</h2>
+            <h2>Vitals</h2>
           </div>
           <TrendChart
             data={lines}
             colors={lineColor}
             fmt={fmtShort}
-            label={`Measures over ${label}: ${lines.lines.map((l) => l.name).join(", ")}`}
+            label={`Vitals over ${label}: ${lines.lines.map((l) => l.name).join(", ")}`}
           />
         </div>
       )}
@@ -2574,7 +2576,7 @@ function Settings({ status, db, update, replace, hue }) {
           onClick={() => {
             if (
               confirm(
-                "Erase all tenets, measures, commitments, stacks, links and history on this device? Export a backup first if you might want them back.",
+                "Erase all tenets, vitals, commitments, stacks, links and history on this device? Export a backup first if you might want them back.",
               )
             )
               replace({ ...initial(), palette: db.palette, motion: db.motion });
@@ -2650,6 +2652,19 @@ function App() {
     } catch {
       warn(true);
     }
+  }, [db]);
+  // A widget can open the app straight into the affirmations: the app asks
+  // Android for the request once it is ready, and again when a widget is
+  // tapped while it is open.
+  useEffect(() => {
+    if (!db) return;
+    window.alignOpen = () => {
+      const what = window.AlignNative?.takeOpen?.();
+      if (what === "affirm" && db.tenets.some((t) => !t.archived))
+        setAffirming(true);
+    };
+    window.alignOpen();
+    return () => delete window.alignOpen;
   }, [db]);
   // Keep the home-screen widget current, and apply taps made on it.
   const lastWidget = useRef(null);
@@ -2790,7 +2805,7 @@ function App() {
     Library:
       plural(db.tenets.filter(active).length, "tenet") +
       " // " +
-      plural(live.length, "measure"),
+      plural(live.length, "vital"),
     Stacks: plural(db.stacks.length, "stack"),
     Automations: pending + " pending",
     Analysis: "Analysis // local only",

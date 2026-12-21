@@ -58,6 +58,12 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_check_info"/>
     </receiver>
+    <receiver android:name=".AffirmWidget" android:exported="true" android:label="ALIGN affirmations">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/align_affirm_info"/>
+    </receiver>
     <receiver android:name=".WidgetTap" android:exported="false"/>
     <service android:name=".WorkMonitor" android:exported="false" android:foregroundServiceType="location"/>
     <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">

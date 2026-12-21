@@ -13,9 +13,12 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> picker;
     private String pendingBackup;
     private WebView web;
+    // What a widget asked to open ("affirm"), until the page takes it.
+    private volatile String pending;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state == null) pending = getIntent().getStringExtra("open");
         web = new WebView(this);
         web.setBackgroundColor(0xff070a10);
         // Draw edge-to-edge on every version (Android 15 forces it), then pad
@@ -111,7 +114,25 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    // A widget tapped while the app is open: hand the request to the page.
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String open = intent.getStringExtra("open");
+        if (open != null) {
+            pending = open;
+            if (web != null) web.evaluateJavascript("window.alignOpen?.()", null);
+        }
+    }
+
     public class Bridge {
+        // The page asks once it is ready; each request is handed over once.
+        @JavascriptInterface public String takeOpen() {
+            String p = pending;
+            pending = null;
+            return p == null ? "" : p;
+        }
+
         @JavascriptInterface public void refreshSignals(final boolean sync) {
             worker.execute(() -> {
                 try {

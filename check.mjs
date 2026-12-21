@@ -55,19 +55,23 @@ try {
   await click("Stress 5");
   await click("Mood Skip");
   await click("Library");
+  // Wait for the page switch to finish: Today's setup card also has a
+  // "New tenet" button until it is hidden.
+  await page.locator("main:not([data-stale])").waitFor();
+  await page.getByRole("heading", { name: "My library" }).waitFor();
   await click("New tenet");
   await page.getByLabel("Name").fill("Care");
   await click("Save tenet");
-  await click("Measures");
-  await click("New measure");
+  await click("Vitals");
+  await click("New vital");
   await page.getByLabel("Name").fill("Energy");
   await click("Care");
   await click("Health");
-  await click("Save measure");
+  await click("Save vital");
   await click("Commitments");
   await click("New commitment");
   await page.getByLabel("Name").fill("Exercise");
-  // Feeding a measure brings its tenets; they aren't picked twice.
+  // Feeding a vital brings its tenets; they aren't picked twice.
   await click("Energy");
   await page
     .locator("form .hint", { hasText: /Health.*Care|Care.*Health/ })
