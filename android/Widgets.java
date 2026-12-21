@@ -598,7 +598,7 @@ public class Widgets {
             if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
             return rv;
         }
-        rv.setTextViewText(id(c, "r_n"), done == n ? "ALL RATED \u2713" : done + " OF " + n + " RATED");
+        rv.setTextViewText(id(c, "r_n"), done == n ? "ALL RATED \u2713" : done + " OF " + n);
         rv.setTextViewText(id(c, "r_q"), m.optString("name"));
         String q = m.optString("q");
         rv.setTextViewText(id(c, "r_d"), q);
@@ -614,7 +614,7 @@ public class Widgets {
     static Bitmap dots(Context c, JSONArray rates, int at, int lit) {
         float d = c.getResources().getDisplayMetrics().density;
         int n = Math.min(rates.length(), 12);
-        float r = 3f * d, gap = 6f * d, pad = 2f * d;
+        float r = 2.6f * d, gap = 4.4f * d, pad = 2f * d;
         int w = Math.max(1, Math.round(n * (2 * r) + (n - 1) * gap + 2 * pad)), h = Math.round(2 * r + 2 * pad);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
