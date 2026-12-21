@@ -357,6 +357,11 @@ public class Widgets {
 
     static void card(Context c, RemoteViews rv, JSONObject s) {
         rv.setInt(id(c, "root"), "setBackgroundResource", skin(c, s, "widget_bg"));
+        // Every widget but the poster gets a dim light of its own behind it.
+        int layout = rv.getLayoutId();
+        if (layout != res(c, "layout", "align_affirm"))
+            rv.setImageViewBitmap(id(c, "glow"),
+                light(colours(s), s.optString("day").hashCode() * 131L + layout, 480, 360, false));
     }
 
     static void bg(Context c, RemoteViews rv, String view, JSONObject s, String base) {
@@ -717,7 +722,7 @@ public class Widgets {
         int[] cols = colours(s);
         rv.setImageViewBitmap(id(c, "a_art"), poster(c, cols, s.optString("day")));
         rv.setTextColor(id(c, "a_kick"), mixWhite(cols[1], 0.35f));
-        rv.setTextViewText(id(c, "a_kick"), n == 0 ? "AFFIRMATIONS" : "AFFIRMATIONS \u00b7 " + n + (n == 1 ? " TENET" : " TENETS"));
+        rv.setTextViewText(id(c, "a_kick"), "AFFIRMATIONS");
         rv.setTextViewText(id(c, "a_title"), n == 0 ? "Write a tenet" : "Read your tenets");
         rv.setTextViewText(id(c, "a_line"), t == null ? "One at a time, to start the day in the right mood." : t.optString("text"));
         return rv;
@@ -749,22 +754,48 @@ public class Widgets {
     // light in the tenets' colours, a haze, a body and a bright core, shaped
     // afresh each day.
     static Bitmap poster(Context c, int[] cols, String day) {
-        int w = 640, h = 480;
+        return light(cols, day.hashCode() * 31L + cols[0], 640, 480, true);
+    }
+
+    // The light itself. Full strength for the poster; behind the other
+    // widgets it is quieter, set to one side and veiled, so their words and
+    // buttons stay the brightest things on them.
+    static Bitmap light(int[] cols, long seed, int w, int h, boolean full) {
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
-        java.util.Random r = new java.util.Random(day.hashCode() * 31L + cols[0]);
+        java.util.Random r = new java.util.Random(seed);
         Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
         g.setShader(new LinearGradient(0, 0, w * 0.4f, h, 0xFF050816, 0xFF0B1230, Shader.TileMode.CLAMP));
         cv.drawRect(0, 0, w, h, g);
-        g.setShader(new RadialGradient(w * 0.85f, h * 0.15f, w * 0.7f,
-            withAlpha(cols[1], 0x40), 0x00000000, Shader.TileMode.CLAMP));
+        float gx = r.nextBoolean() ? 0.85f : 0.15f;
+        g.setShader(new RadialGradient(w * gx, h * 0.15f, w * 0.7f,
+            withAlpha(cols[1], full ? 0x40 : 0x30), 0x00000000, Shader.TileMode.CLAMP));
         cv.drawRect(0, 0, w, h, g);
-        // The ribbon: a slow S across the poster, ends fading out.
+        // The ribbon: a slow S across, ends fading out. Behind a widget it
+        // keeps to the top or the foot, where there is least to read.
         Path path = new Path();
-        float y0 = h * (0.25f + r.nextFloat() * 0.2f), y3 = h * (0.55f + r.nextFloat() * 0.25f);
-        path.moveTo(-w * 0.1f, y0);
-        path.cubicTo(w * (0.25f + r.nextFloat() * 0.15f), h * (0.95f + r.nextFloat() * 0.1f),
-            w * (0.6f + r.nextFloat() * 0.1f), -h * (0.05f + r.nextFloat() * 0.15f), w * 1.1f, y3);
+        float y0, y3, c1, c2;
+        if (full) {
+            y0 = h * (0.25f + r.nextFloat() * 0.2f);
+            y3 = h * (0.55f + r.nextFloat() * 0.25f);
+            c1 = h * (0.95f + r.nextFloat() * 0.1f);
+            c2 = -h * (0.05f + r.nextFloat() * 0.15f);
+        } else if (r.nextBoolean()) {
+            y0 = h * (0.05f + r.nextFloat() * 0.15f);
+            y3 = h * (0.2f + r.nextFloat() * 0.2f);
+            c1 = h * (0.45f + r.nextFloat() * 0.15f);
+            c2 = -h * (0.15f + r.nextFloat() * 0.1f);
+        } else {
+            y0 = h * (0.75f + r.nextFloat() * 0.2f);
+            y3 = h * (0.6f + r.nextFloat() * 0.2f);
+            c1 = h * (1.15f + r.nextFloat() * 0.1f);
+            c2 = h * (0.45f + r.nextFloat() * 0.1f);
+        }
+        boolean flip = r.nextBoolean();
+        float xa = flip ? w * 1.1f : -w * 0.1f, xb = flip ? -w * 0.1f : w * 1.1f;
+        path.moveTo(xa, y0);
+        path.cubicTo(w * (flip ? 0.65f : 0.35f) + (r.nextFloat() - 0.5f) * w * 0.15f, c1,
+            w * (flip ? 0.3f : 0.7f) + (r.nextFloat() - 0.5f) * w * 0.1f, c2, xb, y3);
         Shader along = new LinearGradient(0, 0, w, 0,
             new int[] {withAlpha(cols[0], 0), cols[0], cols[1], cols[2], withAlpha(cols[2], 0)},
             new float[] {0f, 0.2f, 0.5f, 0.8f, 1f}, Shader.TileMode.CLAMP);
@@ -772,27 +803,34 @@ public class Widgets {
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setShader(along);
+        float k = w / 640f, dim = full ? 1f : 0.62f;
         float[][] layers = {{90, 60, 0.35f}, {34, 18, 0.85f}, {12, 6, 1f}};
         for (float[] l : layers) {
-            p.setStrokeWidth(l[0]);
-            p.setMaskFilter(new BlurMaskFilter(l[1], BlurMaskFilter.Blur.NORMAL));
-            p.setAlpha(Math.round(255 * l[2]));
+            p.setStrokeWidth(l[0] * k);
+            p.setMaskFilter(new BlurMaskFilter(l[1] * k, BlurMaskFilter.Blur.NORMAL));
+            p.setAlpha(Math.round(255 * l[2] * dim));
             cv.drawPath(path, p);
         }
         // The core runs to white, as bright light does.
         p.setShader(null);
-        p.setColor(0xCCFFFFFF);
-        p.setStrokeWidth(3);
-        p.setMaskFilter(new BlurMaskFilter(3, BlurMaskFilter.Blur.NORMAL));
+        p.setColor(full ? 0xCCFFFFFF : 0x80FFFFFF);
+        p.setStrokeWidth(3 * k);
+        p.setMaskFilter(new BlurMaskFilter(3 * k, BlurMaskFilter.Blur.NORMAL));
         cv.drawPath(path, p);
         // Fine grain, so it reads as light rather than a flat drawing.
         Paint grain = new Paint();
-        for (int i = 0; i < 2600; i++) {
+        for (int i = 0; i < 2600 * w / 640; i++) {
             grain.setColor(r.nextBoolean() ? 0x0FFFFFFF : 0x14000000);
             cv.drawPoint(r.nextFloat() * w, r.nextFloat() * h, grain);
         }
-        // A shade at the foot keeps the words legible.
-        g.setShader(new LinearGradient(0, h * 0.45f, 0, h, 0x00000000, 0xB0050810, Shader.TileMode.CLAMP));
+        if (full) {
+            // A shade at the foot keeps the words legible.
+            g.setShader(new LinearGradient(0, h * 0.45f, 0, h, 0x00000000, 0xB0050810, Shader.TileMode.CLAMP));
+        } else {
+            // An even veil, so the light glows through rather than competes.
+            g.setShader(null);
+            g.setColor(0x52050816);
+        }
         cv.drawRect(0, 0, w, h, g);
         return b;
     }

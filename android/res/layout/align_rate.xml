@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_bg" android:clipToOutline="true" android:padding="12dp">
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:clipToOutline="true"><ImageView android:id="@+id/glow" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no"/><LinearLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp">
   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
     <TextView android:id="@+id/r_n" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="8sp" android:textColor="#FF5EF6FF" android:maxLines="1" android:ellipsize="end" android:fontFamily="monospace" android:letterSpacing="0.14"/>
     <ImageView android:id="@+id/r_dots" android:layout_width="wrap_content" android:layout_height="9dp" android:layout_marginStart="6dp" android:scaleType="fitEnd" android:adjustViewBounds="true" android:importantForAccessibility="no"/>
@@ -19,4 +19,4 @@
     <Button android:id="@+id/r_v4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:background="@drawable/widget_ghost" android:textColor="#FFE9EEF7" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:textAllCaps="false" android:minHeight="0dp" android:minWidth="0dp" android:padding="0dp" android:text="4"/>
     <Button android:id="@+id/r_v5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginStart="4dp" android:background="@drawable/widget_ghost" android:textColor="#FFE9EEF7" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:textAllCaps="false" android:minHeight="0dp" android:minWidth="0dp" android:padding="0dp" android:text="5"/>
   </LinearLayout>
-</LinearLayout>
+</LinearLayout></FrameLayout>

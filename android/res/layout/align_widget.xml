@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_bg" android:clipToOutline="true"><ImageView android:id="@+id/glow" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no"/><LinearLayout android:id="@+id/body"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="14dp">
+    android:orientation="vertical" android:padding="14dp">
   <LinearLayout android:id="@+id/head" android:layout_width="match_parent" android:layout_height="wrap_content"
       android:orientation="horizontal" android:gravity="center_vertical" android:paddingBottom="8dp">
     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ALIGN"
@@ -83,4 +83,4 @@
         android:background="@drawable/widget_btn" android:textColor="#FF05070B" android:textSize="12sp" android:fontFamily="monospace"
         android:textAllCaps="false" android:text="Done" android:minHeight="0dp" android:minWidth="0dp" android:padding="0dp"/>
   </LinearLayout>
-</LinearLayout>
+</LinearLayout></FrameLayout>
