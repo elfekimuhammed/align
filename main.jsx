@@ -20,12 +20,11 @@ import "./style.css";
 import Field from "./Field";
 import { colorOf, UNLINKED, SERIES } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
-import { Meter, Count, focus, trend } from "./Signals";
+import { Meter, Count, trend } from "./Signals";
 import {
   breakdown,
   segments,
   keeping,
-  helps,
   moods,
   trends,
   punch,
@@ -50,6 +49,8 @@ import {
   isDone,
   weekCount,
   weekStart,
+  weekly,
+  plannedOn,
   weighted,
   reorder,
   logDone,
@@ -718,95 +719,165 @@ function Shelf({ page, type, setType, go }) {
     </div>
   );
 }
+// Small line icons for card actions.
+const GLYPH = {
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  down: <path d="M12 5v14M6 13l6 6 6-6" />,
+  archive: (
+    <>
+      <rect x="3" y="4" width="18" height="5" />
+      <path d="M5 9v11h14V9M10 13h4" />
+    </>
+  ),
+  edit: <path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4" />,
+};
+const glyph = (k) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+    {GLYPH[k]}
+  </svg>
+);
+// What an item is connected to, for its detail sheet: groups of
+// [heading, names].
+function linksOf(db, type, x) {
+  const names = (list) => list.filter(active).map((y) => y.name);
+  const tenetsOf = (y) =>
+    names(db.tenets.filter((t) => y.tags?.includes(t.id)));
+  const stacksWith = (c) =>
+    names(db.stacks.filter((s) => s.steps.some((st) => st.ref === c.id)));
+  if (type === "tenets")
+    return [
+      ["Measures", names(db.points.filter((p) => p.tags.includes(x.id)))],
+      [
+        "Commitments",
+        names(db.commitments.filter((c) => c.tags.includes(x.id))),
+      ],
+    ];
+  if (type === "points")
+    return [
+      ["Tenets", tenetsOf(x)],
+      ["Fed by", names(fedBy(db, x))],
+    ];
+  if (type === "commitments")
+    return [
+      ["Tenets", tenetsOf(x)],
+      ["Feeds", names(feedsOf(db, x))],
+      ["In stacks", stacksWith(x)],
+    ];
+  return [["Habits", x.steps.map((st) => stepOf(db, st).name)]];
+}
 function Library({ db, update, edit, type, setType }) {
+  const [open, setOpen] = useState(null);
   const items = db[type],
-    live = items.filter(active);
+    live = items.filter(active),
+    label = labels[type].toLowerCase(),
+    move = (i, j) =>
+      update(type, reorder(live, i, j).concat(items.filter((y) => y.archived))),
+    shown = open && live.find((x) => x.id === open.id);
   return (
     <Panel
       title={labels[type] + "s"}
       action={
         <button className="primary" onClick={() => edit(type)}>
-          New {labels[type].toLowerCase()}
+          New {label}
         </button>
       }
     >
-      {!live.length && (
-        <p>Create your first {labels[type].toLowerCase()} here.</p>
+      {!live.length && <p>Create your first {label} here.</p>}
+      <div className="lib">
+        {live.map((x, i) => (
+          <article key={x.id} className="lib-card" style={{ "--i": i }}>
+            <button
+              className="lib-open"
+              aria-label={"Open " + x.name}
+              onClick={() => setOpen({ id: x.id })}
+            >
+              <h3>{x.name}</h3>
+              {x.detail && <p>{x.detail}</p>}
+              {type === "commitments" && (
+                <small>
+                  {withTime(often(x), x.minutes)} · Since {fmtSince(x.start)}
+                </small>
+              )}
+            </button>
+            <div className="lib-tools">
+              <button
+                className="icon-btn"
+                aria-label={"Edit " + x.name}
+                onClick={() => edit(type, x)}
+              >
+                {glyph("edit")}
+              </button>
+              <button
+                className="icon-btn"
+                aria-label={"Move " + x.name + " up"}
+                disabled={!i}
+                onClick={() => move(i, i - 1)}
+              >
+                {glyph("up")}
+              </button>
+              <button
+                className="icon-btn"
+                aria-label={"Move " + x.name + " down"}
+                disabled={i === live.length - 1}
+                onClick={() => move(i, i + 1)}
+              >
+                {glyph("down")}
+              </button>
+              <button
+                className="icon-btn"
+                aria-label={"Archive " + x.name}
+                onClick={() =>
+                  update(
+                    type,
+                    items.map((y) =>
+                      y === x ? { ...x, archived: dayOf() } : y,
+                    ),
+                  )
+                }
+              >
+                {glyph("archive")}
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {shown && (
+        <Modal close={() => setOpen(null)}>
+          <div className="lib-sheet">
+            <small className="kicker">{labels[type]}</small>
+            <h2>{shown.name}</h2>
+            {shown.detail && <p>{shown.detail}</p>}
+            {linksOf(db, type, shown).map(([head, list]) => (
+              <div className="lib-links" key={head}>
+                <h4>{head}</h4>
+                {list.length ? (
+                  <ul>
+                    {list.map((n, k) => (
+                      <li key={k} style={{ "--i": k }}>
+                        {n}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">None yet</p>
+                )}
+              </div>
+            ))}
+            <div className="row lib-sheet-actions">
+              <button onClick={() => setOpen(null)}>Close</button>
+              <button
+                className="primary"
+                onClick={() => {
+                  setOpen(null);
+                  edit(type, shown);
+                }}
+              >
+                Edit
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
-      {live.map((x, i) => (
-        <article key={x.id}>
-          <div className="row">
-            <h3>{x.name}</h3>
-            <button onClick={() => edit(type, x)}>Edit</button>
-          </div>
-          <p>{x.detail}</p>
-          {type === "commitments" && (
-            <p>
-              {withTime(often(x), x.minutes)} · Since {fmtSince(x.start)}
-            </p>
-          )}
-          {type === "commitments" && feedsOf(db, x).length > 0 && (
-            <small className="feeds">
-              Feeds{" "}
-              {feedsOf(db, x)
-                .map((m) => m.name)
-                .join(" / ")}
-            </small>
-          )}
-          {(() => {
-            const links =
-              type === "tenets"
-                ? [...db.points, ...db.commitments]
-                    .filter((y) => active(y) && y.tags.includes(x.id))
-                    .map((y) => y.name)
-                    .join(" / ")
-                : getTags(db, x);
-            return (
-              <small className={links ? "" : "muted"}>
-                {links || (type === "tenets" ? "No links yet" : "Unlinked")}
-              </small>
-            );
-          })()}
-          <div className="choices">
-            <button
-              disabled={!i}
-              onClick={() =>
-                update(
-                  type,
-                  reorder(live, i, i - 1).concat(
-                    items.filter((y) => y.archived),
-                  ),
-                )
-              }
-            >
-              Move up
-            </button>
-            <button
-              disabled={i === live.length - 1}
-              onClick={() =>
-                update(
-                  type,
-                  reorder(live, i, i + 1).concat(
-                    items.filter((y) => y.archived),
-                  ),
-                )
-              }
-            >
-              Move down
-            </button>
-            <button
-              onClick={() =>
-                update(
-                  type,
-                  items.map((y) => (y === x ? { ...x, archived: dayOf() } : y)),
-                )
-              }
-            >
-              Archive
-            </button>
-          </div>
-        </article>
-      ))}
       {items.some((x) => x.archived) && (
         <details>
           <summary>Archived</summary>
@@ -841,9 +912,9 @@ function planItems(db, day, record) {
   for (const c of db.commitments) {
     if (!(due(c, day) || record.actual?.[c.id] != null)) continue;
     const done = isDone(c, record.actual?.[c.id]);
-    // "3× a week" is open every day but only done on some: its time is
-    // planned on the days you do it, not every day until the week is met.
-    if (c.perWeek && !done) continue;
+    // "3× a week" is open every day but only done on some: its time counts
+    // on the days you plan it, the days it is needed, and the days you do it.
+    if (c.perWeek && !plannedOn(db, c, day, record)) continue;
     const m = c.minutes || 0;
     if (!m) continue;
     if (!several(c))
@@ -1024,7 +1095,7 @@ function Today({
                                 ? count > c.perWeek
                                   ? " · extra"
                                   : " · met"
-                                : "")
+                                : daysLeft(c))
                           : several(c) && !done
                             ? sessions + " of " + c.target + " today"
                             : often(c),
@@ -1057,6 +1128,7 @@ function Today({
                         )}
                       </span>
                     )}
+                    {c.perWeek && !done && !met && !tray && planPill(c)}
                   </div>
                   {several(c) && !done && sessions > 0 && (
                     <button
@@ -1087,6 +1159,38 @@ function Today({
                         : "Done"}
                   </button>
                 </article>
+              );
+            };
+            // A weekly quota is planned for today with a tap, which moves it
+            // up among today's commitments and into the planned time. When
+            // the week can't be met without today, it is planned already and
+            // says so; you can still take it off.
+            // Days left in the week, said only while the quota is open.
+            const daysLeft = (c) => {
+              const d = weekly(db, c, day).days;
+              return d === 1 ? " · last day" : " · " + d + " days left";
+            };
+            const planPill = (c) => {
+              const w = weekly(db, c, day),
+                on = plannedOn(db, c, day, record);
+              return (
+                <button
+                  className={"plan-pill" + (w.must ? " must" : "")}
+                  aria-pressed={on}
+                  aria-label={
+                    (on ? "Not today: " : "Plan for today: ") + c.name
+                  }
+                  onClick={() =>
+                    put("plan", c.id, on === w.must ? !on : undefined)
+                  }
+                >
+                  <i aria-hidden="true" />
+                  {on
+                    ? w.must
+                      ? "Needed today"
+                      : "Planned today"
+                    : "Plan today"}
+                </button>
               );
             };
             const stackRow = (st, tray) => {
@@ -1181,8 +1285,18 @@ function Today({
                   }
                 >
                   {[
-                    ["Today", openC.filter((c) => !c.perWeek)],
-                    ["This week", openC.filter((c) => c.perWeek)],
+                    [
+                      "Today",
+                      openC.filter(
+                        (c) => !c.perWeek || plannedOn(db, c, day, record),
+                      ),
+                    ],
+                    [
+                      "This week",
+                      openC.filter(
+                        (c) => c.perWeek && !plannedOn(db, c, day, record),
+                      ),
+                    ],
                   ].map(
                     ([group, list]) =>
                       list.length > 0 && (
@@ -1320,6 +1434,84 @@ function Today({
           </Panel>
         </div>
       </div>
+    </>
+  );
+}
+// A quick note from anywhere: a slim tab on the screen's edge opens a small
+// sheet; the note goes into today's notes with its time.
+function QuickNote({ save }) {
+  const [open, setOpen] = useState(false),
+    [text, setText] = useState(""),
+    [tone, setTone] = useState(null),
+    [saved, setSaved] = useState(0);
+  useEffect(() => {
+    if (!saved) return;
+    const id = setTimeout(() => setSaved(0), 1800);
+    return () => clearTimeout(id);
+  }, [saved]);
+  const submit = (e) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    save(text.trim(), tone);
+    buzz();
+    setText("");
+    setTone(null);
+    setOpen(false);
+    setSaved(Date.now());
+  };
+  return (
+    <>
+      <button
+        className="qn-tab"
+        aria-label="Quick note"
+        onClick={() => setOpen(true)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+          <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+        </svg>
+        <span>Note</span>
+      </button>
+      {saved > 0 && (
+        <div className="qn-toast" role="status" key={saved}>
+          ✓ Saved to today's notes
+        </div>
+      )}
+      {open && (
+        <Modal close={() => setOpen(false)}>
+          <form className="qn" onSubmit={submit}>
+            <small className="kicker">Quick note · today</small>
+            <textarea
+              autoFocus
+              aria-label="Quick note text"
+              placeholder="What's on your mind?"
+              rows={4}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <div className="row qn-row">
+              <div className="qn-tones">
+                {[
+                  ["good", "+ Good"],
+                  ["bad", "− Bad"],
+                ].map(([k, label]) => (
+                  <button
+                    type="button"
+                    key={k}
+                    className={"qn-tone " + k}
+                    aria-pressed={tone === k}
+                    onClick={() => setTone(tone === k ? null : k)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button className="primary" disabled={!text.trim()}>
+                Save
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }
@@ -1954,7 +2146,7 @@ const Analysis = React.memo(function Analysis({ db, day }) {
     }
     return values;
   };
-  // Weeks (Monday start) that overlap the period.
+  // Weeks (Sunday to Saturday) that overlap the period.
   const weeks = [];
   for (let w = weekStart(start); w <= day; w = shift(w, 7))
     weeks.push(
@@ -1985,7 +2177,6 @@ const Analysis = React.memo(function Analysis({ db, day }) {
     weekly = tenets.flatMap((t) => t.values.filter((v) => v != null)),
     lo = weekly.length ? Math.max(1, Math.min(...weekly) - 0.25) : 1,
     hi = weekly.length ? Math.min(5, Math.max(...weekly) + 0.1) : 5,
-    hint = focus(tenets),
     // Skip the empty weeks before the first rating so the strips start with data.
     from = Math.max(
       0,
@@ -2011,11 +2202,6 @@ const Analysis = React.memo(function Analysis({ db, day }) {
       shift,
       colorOf,
     }),
-    help = helps(
-      db,
-      dates.filter((d) => d < day || db.days[d]?.ratings),
-      { due, isDone, weekStart, shift },
-    ),
     mood = moods(db, dates, notesOf),
     // How much of a tenet's commitments you kept: the average keep rate of
     // the commitments linked to it, beside how it felt (its ratings).
@@ -2111,7 +2297,6 @@ const Analysis = React.memo(function Analysis({ db, day }) {
           <div className="parts">
             <div className="row parts-head">
               <span>Where it comes from</span>
-              <span>share of ratings · adds</span>
             </div>
             {parts.map((x, i) => (
               <div
@@ -2138,62 +2323,10 @@ const Analysis = React.memo(function Analysis({ db, day }) {
         )}
         {!all.length && <p>Rate a measure on Today to start your history.</p>}
       </div>
-      {(hint || help.ready.length > 0 || help.waiting.length > 0) && (
-        <div className="insight" key={"i" + period}>
-          <div className="row readout-head">
-            <h2>What helps</h2>
-            <small>done days vs skipped days</small>
-          </div>
-          {hint && (
-            <p className="focus">
-              <span>&gt; focus</span>{" "}
-              <b style={{ color: hint.t.color }}>{hint.t.name}</b> {hint.text}
-              <i className="cursor" />
-            </p>
-          )}
-          {help.ready.slice(0, 3).map((h, i) => (
-            <div
-              className="help"
-              key={h.c.id + h.m.id}
-              style={{
-                "--tc": colorOf(db, h.m.tags[0] ?? UNLINKED),
-                "--i": i,
-              }}
-            >
-              <div className="help-top">
-                <span>
-                  {h.c.name} <em>→</em> {h.m.name}
-                </span>
-                <b className={h.diff >= 0 ? "up" : "down"}>
-                  {h.diff >= 0 ? "+" : "−"}
-                  {Math.abs(h.diff).toFixed(1)}
-                </b>
-              </div>
-              <div className="help-bars" aria-hidden="true">
-                <i style={{ "--w": h.with / 5 }} />
-                <i className="off" style={{ "--w": h.without / 5 }} />
-              </div>
-              <small>
-                {h.m.name} {h.with.toFixed(1)} on {h.c.name} days ·{" "}
-                {h.without.toFixed(1)} on the rest
-              </small>
-            </div>
-          ))}
-          {help.ready.length === 0 && help.waiting.length > 0 && (
-            <p className="readout-note">
-              {help.waiting[0].c.name} → {help.waiting[0].m.name}: rate{" "}
-              {help.waiting[0].m.name} on{" "}
-              {plural(help.waiting[0].need, "more day")} (done and skipped) to
-              see if it helps.
-            </p>
-          )}
-        </div>
-      )}
       {tenets.length > 0 && (
         <div className="signals" key={"s" + period}>
           <div className="row readout-head">
             <h2>Tenets</h2>
-            <small>column = felt · line = kept</small>
           </div>
           <Columns
             Count={Count}
@@ -2218,7 +2351,6 @@ const Analysis = React.memo(function Analysis({ db, day }) {
         <div className="measures" key={"q" + period}>
           <div className="row readout-head">
             <h2>Measures</h2>
-            <small>trend · {label}</small>
           </div>
           <TrendChart
             data={lines}
@@ -2262,7 +2394,6 @@ const Analysis = React.memo(function Analysis({ db, day }) {
         <div className="kept" key={"k" + period}>
           <div className="row readout-head">
             <h2>Commitments & stacks</h2>
-            <small>kept · {label}</small>
           </div>
           <Punch rows={punchRows} days={card.days} fmt={fmtShort} />
         </div>
@@ -2869,17 +3000,27 @@ function App() {
         </Keep>
       </main>
       {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}
-      {affirming && (
-        <Affirm
-          db={db}
-          colors={hue[1]}
-          close={() => setAffirming(false)}
-          checkIn={() => {
-            setAffirming(false);
-            select("");
-            go("Today");
-          }}
+      {!affirming && db.name != null && (
+        <QuickNote
+          save={(text, tone) =>
+            set((prev) =>
+              manual(prev, today, {
+                notes: [
+                  ...(prev.days[today]?.notes || []),
+                  {
+                    id: uid(),
+                    at: new Date().toISOString(),
+                    text,
+                    ...(tone ? { tone } : {}),
+                  },
+                ],
+              }),
+            )
+          }
         />
+      )}
+      {affirming && (
+        <Affirm db={db} colors={hue[1]} close={() => setAffirming(false)} />
       )}
       {db.name == null && (
         <Welcome

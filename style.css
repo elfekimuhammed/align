@@ -1349,6 +1349,65 @@ form .row label {
   background-size: 300% 100%;
   box-shadow: 0 0 8px color-mix(in srgb, var(--c1) 50%, transparent);
 }
+/* plan a weekly quota for today */
+.plan-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  gap: 4px 8px;
+  margin-top: 10px;
+  padding: 6px 10px 6px 8px;
+  min-height: 32px;
+  border: 1px dashed color-mix(in srgb, var(--c1) 40%, transparent);
+  color: var(--mut);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  transition:
+    color 0.25s,
+    border-color 0.25s,
+    background-color 0.25s;
+}
+.plan-pill i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  position: relative;
+  transition: background-color 0.25s;
+}
+.plan-pill i::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--c1);
+  transform: scale(0);
+  transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.plan-pill[aria-pressed="true"] {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--c1) 70%, transparent);
+  background: color-mix(in srgb, var(--c1) 10%, transparent);
+  color: var(--ink);
+}
+.plan-pill[aria-pressed="true"] i {
+  color: var(--c1);
+}
+.plan-pill[aria-pressed="true"] i::after {
+  transform: scale(1);
+}
+.plan-pill.must[aria-pressed="true"] {
+  border-color: color-mix(in srgb, #ffb86b 70%, transparent);
+  background: color-mix(in srgb, #ffb86b 9%, transparent);
+}
+.plan-pill.must[aria-pressed="true"] i {
+  color: #ffb86b;
+}
+.plan-pill.must[aria-pressed="true"] i::after {
+  background: #ffb86b;
+}
 .stepper {
   display: inline-flex;
   align-items: stretch;
@@ -1820,6 +1879,55 @@ form .row label {
   text-transform: uppercase;
   color: rgba(233, 238, 247, 0.7);
 }
+/* Type with some contrast: the name is lit from above, white running into
+   the poster's tone; the line is set in an italic serif, warm against the
+   grotesk; the kicker and rules take the tone. */
+.words h2 {
+  filter: drop-shadow(0 2px 22px rgba(0, 0, 0, 0.35));
+  text-shadow: none;
+}
+.words h2 .ch,
+.words h2 .w {
+  background: linear-gradient(
+    180deg,
+    #fff 35%,
+    color-mix(in srgb, var(--tone) 55%, #fff)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.words.side h2 .ch,
+.words.side h2 .w {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tone) 55%, #fff),
+    #fff 65%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+.words p {
+  font:
+    italic 400 20px/1.42 "Iowan Old Style",
+    "Palatino Linotype",
+    Palatino,
+    "Book Antiqua",
+    Georgia,
+    serif;
+  letter-spacing: 0.005em;
+  color: color-mix(in srgb, var(--tone) 16%, #f3f5fa);
+}
+.words.side p {
+  font-size: 18px;
+  border-left-color: color-mix(in srgb, var(--tone) 70%, #fff);
+}
+.words.ring p {
+  font-size: 17px;
+}
+.words .kicker {
+  color: color-mix(in srgb, var(--tone) 60%, #fff);
+}
 /* Low: heavy, tight capitals near the foot, the line beneath. */
 .words.low {
   justify-content: flex-end;
@@ -1891,63 +1999,6 @@ form .row label {
 .words.ring .kicker {
   margin-bottom: 10px;
 }
-/* All together: the list of tenets, like a poster's credits. */
-.complete .words h2 {
-  margin-top: auto;
-}
-.complete .words ul {
-  margin: 22px 0 26px;
-  padding: 0;
-  list-style: none;
-  font:
-    400 18px/1.55 "Space Grotesk Variable",
-    sans-serif;
-  animation: none;
-}
-.complete .words li {
-  animation: words-in 1s calc(var(--wd, 0.6s) + 0.3s + var(--k) * 0.08s)
-    cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-.complete .words {
-  padding-bottom: 60px;
-}
-/* Start check-in: a pane of glass with a slow glint, lit by the tone. */
-.aff-go {
-  position: relative;
-  align-self: stretch;
-  min-height: 54px;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.06);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  box-shadow:
-    inset 0 0 28px color-mix(in srgb, var(--tone) 26%, transparent),
-    0 0 32px color-mix(in srgb, var(--tone) 22%, transparent);
-  color: #fff;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-}
-.aff-go::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 35%,
-    rgba(255, 255, 255, 0.22) 50%,
-    transparent 65%
-  );
-  translate: -100% 0;
-  animation: glint-across 3.2s calc(var(--wd, 0.6s) + 1.2s) ease-in-out infinite;
-}
-@keyframes glint-across {
-  60%,
-  100% {
-    translate: 100% 0;
-  }
-}
-
 .affirm.poster .affirm-tap {
   left: auto;
   right: 22px;
@@ -1984,23 +2035,35 @@ form .row label {
   border-right: 1px solid #fff;
   transform: rotate(45deg);
 }
-.aff-skip {
+/* Finish: back to the app, set quietly at the foot opposite Next. */
+.aff-end {
   position: absolute;
-  right: 0;
-  top: 50%;
-  min-height: 0;
-  padding: 10px 7px;
-  border: 1px solid var(--edge);
-  border-right: 0;
-  background: rgba(5, 8, 13, 0.6);
-  box-shadow: none;
-  color: var(--mut);
+  left: 22px;
+  bottom: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0;
   font: var(--mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  writing-mode: vertical-rl;
-  transform: translateY(-50%);
+  color: rgba(255, 255, 255, 0.62);
+  transition: color 0.3s;
+  -webkit-tap-highlight-color: transparent;
+}
+.aff-end:hover {
+  color: #fff;
+}
+.aff-end i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid currentColor;
+  transition: background-color 0.3s;
+}
+.aff-end:hover i {
+  background: currentColor;
 }
 .affirm.still *,
 .affirm.still *::before,
@@ -4130,7 +4193,9 @@ section,
 }
 
 /* ---------- analysis: glanceable cards ---------- */
-.insight,
+.signals,
+.measures,
+.kept,
 .mood {
   position: relative;
   margin-bottom: 18px;
@@ -4557,4 +4622,344 @@ form .hint {
 .still .trend-line .stroke,
 .still .punch-row {
   animation: none;
+}
+
+/* ---------- library: clean cards, icon actions, a sheet of links ---------- */
+.lib {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.lib-card {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c1) 5%, transparent),
+    transparent 70%
+  );
+  animation: enter 0.35s calc(var(--i) * 40ms) both;
+  transition: border-color 0.2s;
+}
+section > .row:first-child + .lib .lib-card,
+.lib-card:last-child {
+  border-top: 1px solid var(--line);
+  padding: 0;
+}
+.lib-card:hover,
+.lib-card:focus-within {
+  border-color: color-mix(in srgb, var(--c1) 45%, var(--line));
+}
+.lib-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font:
+    16px "Space Grotesk Variable",
+    sans-serif;
+  padding: 14px 4px 14px 16px;
+  color: var(--ink);
+  white-space: normal;
+  letter-spacing: 0;
+}
+.lib-open h3 {
+  margin: 0 0 4px;
+}
+.lib-open p {
+  margin: 0;
+  color: var(--mut);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.lib-open small {
+  display: block;
+  margin-top: 8px;
+  color: var(--mut);
+}
+.lib-tools {
+  display: grid;
+  grid-template-columns: repeat(2, 36px);
+  grid-auto-rows: 36px;
+  align-content: center;
+  gap: 2px;
+  padding: 8px 8px 8px 0;
+}
+.lib-tools .icon-btn {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--mut);
+  border: 1px solid transparent;
+}
+.lib-tools .icon-btn:not(:disabled):hover {
+  color: var(--ink);
+  border-color: var(--line);
+}
+.lib-tools .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.6;
+}
+.lib-sheet .kicker {
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--c1);
+}
+.lib-sheet h2 {
+  margin: 6px 0 6px;
+}
+.lib-sheet > p {
+  color: var(--mut);
+  margin: 0 0 8px;
+}
+.lib-links {
+  margin-top: 18px;
+}
+.lib-links h4 {
+  margin: 0 0 8px;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+.lib-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.lib-links li {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--c1) 35%, var(--line));
+  background: color-mix(in srgb, var(--c1) 8%, transparent);
+  animation: enter 0.3s calc(var(--i) * 35ms) both;
+}
+.lib-links .muted {
+  margin: 0;
+  color: var(--mut);
+  opacity: 0.7;
+}
+.lib-sheet-actions {
+  margin-top: 26px;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ---------- cards: one considered surface everywhere ----------
+   A lifted panel with a faint wash of the accent from the top left, a hairline
+   highlight along the top, accent corner ticks (drawn as backgrounds, so no
+   pseudo-element is taken) and a soft shadow underneath. */
+section,
+.budget,
+.tray,
+.readout,
+.signals,
+.measures,
+.kept,
+.mood {
+  --tick: color-mix(in srgb, var(--c1) 75%, transparent);
+  border: 1px solid color-mix(in srgb, var(--c1) 10%, var(--line));
+  background:
+    linear-gradient(var(--tick), var(--tick)) top left / 14px 1px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) top left / 1px 14px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) bottom right / 14px 1px no-repeat,
+    linear-gradient(var(--tick), var(--tick)) bottom right / 1px 14px no-repeat,
+    radial-gradient(
+      140% 70% at 0% 0%,
+      color-mix(in srgb, var(--c1) 7%, transparent),
+      transparent 55%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--panel) 92%, #fff 3%),
+      color-mix(in srgb, var(--panel) 88%, transparent)
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 40px -24px rgba(0, 0, 0, 0.9);
+}
+section {
+  padding: 0 20px 20px;
+  margin-bottom: 22px;
+}
+section > .row:first-child:has(> h2),
+section > h2:first-child {
+  margin: 0 -20px 10px;
+  padding: 8px 20px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c1) 9%, var(--deep)),
+    var(--deep) 60%
+  );
+  border-bottom: 1px solid color-mix(in srgb, var(--c1) 14%, var(--line));
+}
+/* rows inside a card breathe, with quieter dividers */
+section article {
+  padding: 18px 0;
+  border-top-color: color-mix(in srgb, var(--line) 70%, transparent);
+}
+section > .row:first-child + article {
+  padding-top: 12px;
+}
+/* the planned-time card */
+.budget {
+  padding: 16px 18px;
+  margin-bottom: 22px;
+}
+.budget span {
+  font-size: 15px;
+}
+.budget-bar {
+  margin-top: 12px;
+}
+.budget p {
+  margin-top: 12px;
+}
+/* analysis cards share the same insets */
+.readout,
+.signals,
+.measures,
+.kept,
+.mood {
+  padding: 18px 18px 16px;
+  margin-bottom: 22px;
+}
+.signals .readout-head,
+.measures .readout-head,
+.kept .readout-head,
+.mood .readout-head {
+  margin-bottom: 12px;
+}
+/* the done tray */
+.tray {
+  padding: 0 18px;
+  margin-bottom: 22px;
+}
+.tray[open] {
+  padding-bottom: 8px;
+}
+
+/* ---------- quick note: a slim tab on the edge, everywhere ---------- */
+.qn-tab {
+  position: fixed;
+  right: 0;
+  top: 58%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 7px 14px;
+  min-height: 0;
+  border: 1px solid color-mix(in srgb, var(--c1) 30%, var(--edge));
+  border-right: 0;
+  background: color-mix(in srgb, var(--panel) 78%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: -8px 0 24px -12px color-mix(in srgb, var(--c1) 45%, transparent);
+  color: var(--mut);
+  opacity: 0.82;
+  transition:
+    opacity 0.25s,
+    color 0.25s,
+    padding 0.25s;
+}
+.qn-tab:hover,
+.qn-tab:focus-visible {
+  opacity: 1;
+  color: var(--ink);
+  padding-right: 10px;
+}
+.qn-tab .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--c1);
+  stroke-width: 1.8;
+}
+.qn-tab span {
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  font-size: 9px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+}
+.qn-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 40;
+  translate: -50% 0;
+  padding: 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--c1) 50%, transparent);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.8);
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  pointer-events: none;
+  animation: qn-toast 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes qn-toast {
+  0% {
+    opacity: 0;
+    translate: -50% 12px;
+  }
+  12%,
+  80% {
+    opacity: 1;
+    translate: -50% 0;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.qn .kicker {
+  display: block;
+  margin-bottom: 12px;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--c1);
+}
+.qn textarea {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+}
+.qn-row {
+  margin-top: 14px;
+  gap: 10px;
+}
+.qn-tones {
+  display: flex;
+  gap: 6px;
+}
+.qn-tone {
+  padding: 8px 12px;
+  min-height: 38px;
+  border: 1px dashed var(--edge);
+  color: var(--mut);
+  font-size: 11px;
+}
+.qn-tone.good[aria-pressed="true"] {
+  border: 1px solid #6dffb0;
+  color: #6dffb0;
+  background: color-mix(in srgb, #6dffb0 10%, transparent);
+}
+.qn-tone.bad[aria-pressed="true"] {
+  border: 1px solid #ff7fa8;
+  color: #ff7fa8;
+  background: color-mix(in srgb, #ff7fa8 10%, transparent);
 }

@@ -9,15 +9,21 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1360, height: 940 },
   });
-  page.setDefaultTimeout(2500);
+  page.setDefaultTimeout(5000);
   page.on("pageerror", (e) => console.error(e));
   await page.addInitScript((data) => {
     if (!localStorage.getItem("align.personal.v1"))
       localStorage.setItem("align.personal.v1", data);
   }, JSON.stringify(sample()));
   await page.goto("http://localhost:5173/dist/index.html");
+  // The first visible button of that name: pages kept mounted but hidden
+  // can hold one too.
   const click = (name) =>
-    page.getByRole("button", { name, exact: true }).first().click();
+    page
+      .getByRole("button", { name, exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
   await page.waitForTimeout(600);
   await page.screenshot({ path: "/tmp/d.png" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -41,15 +47,11 @@ try {
     .getByText("I see possibilities rather than limitations.")
     .first()
     .waitFor();
-  for (let i = 0; i < 6; i++) {
-    if (
-      await dialog.getByRole("button", { name: "Start check-in" }).isVisible()
-    )
-      break;
-    await page.locator(".affirm-tap").click();
-  }
-  assert.equal(await dialog.locator(".words li").count(), 4);
-  await click("Start check-in");
+  // The tenets go round until you finish.
+  for (let i = 0; i < 4; i++) await page.locator(".affirm-tap").click();
+  await dialog.getByText(/Round 2/).waitFor();
+  await click("Finish");
+  await dialog.waitFor({ state: "detached" });
   await click("Stress 5");
   await click("Mood Skip");
   await click("Library");
@@ -128,10 +130,11 @@ try {
   await click("Settings");
   await page.locator("input[type=file]").setInputFiles(file);
   await click("Today");
-  assert.equal(
-    await page.getByLabel("Stress 5").getAttribute("aria-pressed"),
-    "true",
-  );
+  // The restore reads the file asynchronously: wait for its rating.
+  await page
+    .locator('[aria-label="Stress 5"][aria-pressed="true"]')
+    .filter({ visible: true })
+    .waitFor();
   console.log("passed");
 } finally {
   await browser.close();

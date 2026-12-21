@@ -189,7 +189,9 @@ export function validate(db) {
           (x) => Number.isFinite(x) && x >= 0,
         ) &&
         record(v.done ?? {}) &&
-        Object.values(v.done ?? {}).every((x) => typeof x === "boolean"),
+        Object.values(v.done ?? {}).every((x) => typeof x === "boolean") &&
+        record(v.plan ?? {}) &&
+        Object.values(v.plan ?? {}).every((x) => typeof x === "boolean"),
     )
   );
 }
@@ -413,9 +415,9 @@ export const notesOf = (row) => [
   ...(row?.notes || []),
 ];
 export const isDone = (c, v) => Number.isFinite(v) && v >= c.target;
-// Weeks start on Monday.
+// Weeks run Sunday to Saturday.
 export function weekStart(day) {
-  const n = (new Date(day + "T12:00:00").getDay() + 6) % 7;
+  const n = new Date(day + "T12:00:00").getDay();
   return shift(day, -n);
 }
 export function weekCount(db, c, day) {
@@ -424,6 +426,25 @@ export function weekCount(db, c, day) {
   for (let i = 0; i < 7; i++)
     if (isDone(c, db.days[shift(start, i)]?.actual?.[c.id])) n++;
   return n;
+}
+// Where a weekly quota stands on a day: done this week (today included),
+// still to do, the days left in the week counting today, and whether today
+// can't be skipped (as many left to do as days left, so today must be one).
+export function weekly(db, c, day) {
+  const count = weekCount(db, c, day),
+    need = Math.max(0, c.perWeek - count),
+    days = 7 - new Date(day + "T12:00:00").getDay(),
+    doneToday = isDone(c, db.days[day]?.actual?.[c.id]);
+  return { count, need, days, must: !doneToday && need > 0 && need >= days };
+}
+// Is a weekly quota planned for today? You say so (row.plan), or it is
+// needed today to meet the week. Planned days count in Today's planned time.
+export function plannedOn(db, c, day, row = db.days[day] || {}) {
+  if (!c.perWeek) return due(c, day);
+  if (isDone(c, row.actual?.[c.id])) return true;
+  const w = weekly(db, c, day);
+  if (!w.need) return false;
+  return row.plan?.[c.id] ?? w.must;
 }
 // A week's score is pulled toward the usual level by K ratings' worth, so a
 // week with two ratings can't outrank a week with six.
