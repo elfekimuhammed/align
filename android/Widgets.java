@@ -7,7 +7,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Path;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -23,7 +28,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 // The home-screen widgets other than the Today list (AlignWidget): Board,
-// Next up, Score, Rate, Stack and Tenet. They all read the state the app
+// Next up, Score, Rate, Stack, Tenet, Check and Affirmations. They all read the state the app
 // writes, change it at once when tapped, and queue the tap for the app.
 public class Widgets {
     static final int INK = 0xFFE9EEF7, MUT = 0xFF7D8799, DIM = 0xFF56627A, ACC = 0xFF5EF6FF,
@@ -32,6 +37,7 @@ public class Widgets {
     static final Class<?>[] KINDS = {
         BoardWidget.class, NextWidget.class, ScoreWidget.class,
         RateWidget.class, StackWidget.class, TenetWidget.class, CheckWidget.class,
+        AffirmWidget.class,
     };
 
     static int id(Context c, String name) {
@@ -88,6 +94,7 @@ public class Widgets {
         else if (kind == RateWidget.class) rv = rate(c, s);
         else if (kind == StackWidget.class) rv = stack(c, s);
         else if (kind == CheckWidget.class) rv = check(c, s);
+        else if (kind == AffirmWidget.class) rv = affirm(c, s);
         else rv = tenet(c, s);
         mgr.updateAppWidget(ids, rv);
     }
@@ -104,6 +111,14 @@ public class Widgets {
     static PendingIntent open(Context c) {
         Intent i = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         return i == null ? null : PendingIntent.getActivity(c, 900, i,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    // Opens the app straight into the affirmations.
+    static PendingIntent openAffirm(Context c) {
+        Intent i = new Intent(c, MainActivity.class).putExtra("open", "affirm")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(c, 901, i,
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -127,16 +142,54 @@ public class Widgets {
         }
     }
 
-    // A rating: store it, so the widget moves on to the next measure.
+    // A rating: store it, then move on to the next vital still unrated.
     static synchronized void rateTap(Context c, String mid, int v) {
         try {
             JSONObject s = fresh(c);
             JSONArray rates = s.optJSONArray("rates");
+            int at = -1;
             for (int i = 0; rates != null && i < rates.length(); i++)
-                if (rates.getJSONObject(i).optString("id").equals(mid)) rates.getJSONObject(i).put("v", v);
+                if (rates.getJSONObject(i).optString("id").equals(mid)) {
+                    rates.getJSONObject(i).put("v", v);
+                    at = i;
+                }
             queue(c, s, new JSONObject().put("k", "r").put("id", mid).put("v", v));
+            int n = rates == null ? 0 : rates.length();
+            for (int k = 1; at >= 0 && k < n; k++) {
+                int j = (at + k) % n;
+                if (rates.getJSONObject(j).optInt("v") == 0) { at = j; break; }
+            }
+            if (at >= 0) seek(c, at);
         } catch (Exception ignored) { }
         AlignWidget.refresh(c);
+    }
+
+    // ---------- which vital the Rate widget shows ----------
+
+    // Kept per day: a new day starts at the first vital still unrated.
+    static int cursor(Context c, JSONObject s) {
+        JSONArray rates = s.optJSONArray("rates");
+        int n = rates == null ? 0 : rates.length();
+        if (n == 0) return -1;
+        SharedPreferences p = AlignWidget.prefs(c);
+        int at = p.getInt("rateAt", -1);
+        if (!AlignWidget.today().equals(p.getString("rateDay", "")) || at < 0 || at >= n) {
+            at = 0;
+            for (int i = 0; i < n; i++) if (rates.optJSONObject(i).optInt("v") == 0) { at = i; break; }
+        }
+        return at;
+    }
+
+    static void seek(Context c, int at) {
+        AlignWidget.prefs(c).edit().putInt("rateAt", at).putString("rateDay", AlignWidget.today()).apply();
+    }
+
+    // The arrows: step to the previous or next vital, round and round.
+    static synchronized void navTap(Context c, int step) {
+        JSONObject s = state(c);
+        int n = count(s, "rates"), at = cursor(c, s);
+        if (n > 0) seek(c, ((at + step) % n + n) % n);
+        refreshAll(c);
     }
 
     // ---------- questions from ask-first links ----------
@@ -530,21 +583,56 @@ public class Widgets {
 
     static RemoteViews rate(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_rate"));
+        int[] p = pal(s);
         card(c, rv, s);
-        JSONObject m = nextRate(s);
-        int n = count(s, "rates");
-        rv.setTextViewText(id(c, "r_n"), n == 0 ? "" : rated(s) + " OF " + n + " RATED");
+        JSONArray rates = s.optJSONArray("rates");
+        int n = count(s, "rates"), done = rated(s), at = cursor(c, s);
+        JSONObject m = at < 0 ? null : rates.optJSONObject(at);
+        String[] row = {"r_prev", "r_next", "r_d", "r_dots", "r_v1", "r_v2", "r_v3", "r_v4", "r_v5"};
+        for (String v : row) rv.setViewVisibility(id(c, v), m == null ? View.GONE : View.VISIBLE);
+        rv.setTextColor(id(c, "r_n"), p[0]);
         if (m == null) {
-            rv.setTextViewText(id(c, "r_q"), n == 0 ? "Open ALIGN to load today." : "All rated today \u2713");
-            for (int v = 1; v <= 5; v++) rv.setViewVisibility(id(c, "r_v" + v), View.GONE);
+            rv.setTextViewText(id(c, "r_n"), "VITALS");
+            rv.setTextViewText(id(c, "r_q"), "Open ALIGN to load today.");
             PendingIntent open = open(c);
             if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
-        } else {
-            rv.setTextViewText(id(c, "r_q"), m.optString("name") + "?");
-            for (int v = 1; v <= 5; v++) rv.setViewVisibility(id(c, "r_v" + v), View.VISIBLE);
-            bindRate(c, rv, "r_v", m, s);
+            return rv;
         }
+        rv.setTextViewText(id(c, "r_n"), done == n ? "ALL RATED \u2713" : done + " OF " + n + " RATED");
+        rv.setTextViewText(id(c, "r_q"), m.optString("name"));
+        String q = m.optString("q");
+        rv.setTextViewText(id(c, "r_d"), q);
+        rv.setViewVisibility(id(c, "r_d"), q.isEmpty() ? View.GONE : View.VISIBLE);
+        rv.setImageViewBitmap(id(c, "r_dots"), dots(c, rates, at, p[0]));
+        rv.setOnClickPendingIntent(id(c, "r_prev"), tap(c, code("nav", "", -1), "nav", "", null, -1));
+        rv.setOnClickPendingIntent(id(c, "r_next"), tap(c, code("nav", "", 1), "nav", "", null, 1));
+        bindRate(c, rv, "r_v", m, s);
         return rv;
+    }
+
+    // A dot per vital: lit once rated, ringed for the one shown.
+    static Bitmap dots(Context c, JSONArray rates, int at, int lit) {
+        float d = c.getResources().getDisplayMetrics().density;
+        int n = Math.min(rates.length(), 12);
+        float r = 3f * d, gap = 6f * d, pad = 2f * d;
+        int w = Math.max(1, Math.round(n * (2 * r) + (n - 1) * gap + 2 * pad)), h = Math.round(2 * r + 2 * pad);
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int i = 0; i < n; i++) {
+            float x = pad + r + i * (2 * r + gap), y = h / 2f;
+            boolean on = rates.optJSONObject(i).optInt("v") > 0;
+            pt.setStyle(Paint.Style.FILL);
+            pt.setColor(on ? lit : 0x33FFFFFF);
+            cv.drawCircle(x, y, i == at ? r * 0.62f : r, pt);
+            if (i == at) {
+                pt.setStyle(Paint.Style.STROKE);
+                pt.setStrokeWidth(1.2f * d);
+                pt.setColor(INK);
+                cv.drawCircle(x, y, r + 0.4f * d, pt);
+            }
+        }
+        return b;
     }
 
     static RemoteViews stack(Context c, JSONObject s) {
@@ -610,12 +698,102 @@ public class Widgets {
     static RemoteViews tenet(Context c, JSONObject s) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_tenet"));
         card(c, rv, s);
-        PendingIntent open = open(c);
-        if (open != null) rv.setOnClickPendingIntent(id(c, "root"), open);
+        rv.setOnClickPendingIntent(id(c, "root"), openAffirm(c));
         JSONObject t = s.optJSONObject("tenet");
         rv.setTextViewText(id(c, "t_label"), t == null ? "TENET" : t.optString("name").toUpperCase());
         rv.setTextColor(id(c, "t_label"), t == null ? pal(s)[0] : color(t.optString("color"), pal(s)[0]));
         rv.setTextViewText(id(c, "t_text"), t == null ? "Give a tenet a line in ALIGN to see it here." : t.optString("text"));
         return rv;
+    }
+
+    // ---------- affirmations ----------
+
+    static RemoteViews affirm(Context c, JSONObject s) {
+        RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_affirm"));
+        card(c, rv, s);
+        rv.setOnClickPendingIntent(id(c, "root"), openAffirm(c));
+        JSONObject a = s.optJSONObject("affirm"), t = s.optJSONObject("tenet");
+        int n = a == null ? 0 : a.optInt("n");
+        int[] cols = colours(s);
+        rv.setImageViewBitmap(id(c, "a_art"), poster(c, cols, s.optString("day")));
+        rv.setTextColor(id(c, "a_kick"), mixWhite(cols[1], 0.35f));
+        rv.setTextViewText(id(c, "a_kick"), n == 0 ? "AFFIRMATIONS" : "AFFIRMATIONS \u00b7 " + n + (n == 1 ? " TENET" : " TENETS"));
+        rv.setTextViewText(id(c, "a_title"), n == 0 ? "Write a tenet" : "Read your tenets");
+        rv.setTextViewText(id(c, "a_line"), t == null ? "One at a time, to start the day in the right mood." : t.optString("text"));
+        return rv;
+    }
+
+    // Up to three colours for the light: the tenets' own, else the palette's.
+    static int[] colours(JSONObject s) {
+        int[] p = pal(s), out = {p[0], p[1], p[2]};
+        JSONObject a = s.optJSONObject("affirm");
+        JSONArray cs = a == null ? null : a.optJSONArray("colors");
+        int n = cs == null ? 0 : cs.length();
+        for (int i = 0; i < 3 && n > 0; i++) out[i] = color(cs.optString(i % n), out[i]);
+        return out;
+    }
+
+    static int mixWhite(int col, float t) {
+        int r = (col >> 16) & 255, g = (col >> 8) & 255, b = col & 255;
+        r += Math.round((255 - r) * t);
+        g += Math.round((255 - g) * t);
+        b += Math.round((255 - b) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    static int withAlpha(int col, int a) {
+        return (col & 0x00FFFFFF) | (a << 24);
+    }
+
+    // A small light poster like the app's: a deep ground and a soft ribbon of
+    // light in the tenets' colours, a haze, a body and a bright core, shaped
+    // afresh each day.
+    static Bitmap poster(Context c, int[] cols, String day) {
+        int w = 640, h = 480;
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        java.util.Random r = new java.util.Random(day.hashCode() * 31L + cols[0]);
+        Paint g = new Paint(Paint.ANTI_ALIAS_FLAG);
+        g.setShader(new LinearGradient(0, 0, w * 0.4f, h, 0xFF050816, 0xFF0B1230, Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, g);
+        g.setShader(new RadialGradient(w * 0.85f, h * 0.15f, w * 0.7f,
+            withAlpha(cols[1], 0x40), 0x00000000, Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, g);
+        // The ribbon: a slow S across the poster, ends fading out.
+        Path path = new Path();
+        float y0 = h * (0.25f + r.nextFloat() * 0.2f), y3 = h * (0.55f + r.nextFloat() * 0.25f);
+        path.moveTo(-w * 0.1f, y0);
+        path.cubicTo(w * (0.25f + r.nextFloat() * 0.15f), h * (0.95f + r.nextFloat() * 0.1f),
+            w * (0.6f + r.nextFloat() * 0.1f), -h * (0.05f + r.nextFloat() * 0.15f), w * 1.1f, y3);
+        Shader along = new LinearGradient(0, 0, w, 0,
+            new int[] {withAlpha(cols[0], 0), cols[0], cols[1], cols[2], withAlpha(cols[2], 0)},
+            new float[] {0f, 0.2f, 0.5f, 0.8f, 1f}, Shader.TileMode.CLAMP);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setShader(along);
+        float[][] layers = {{90, 60, 0.35f}, {34, 18, 0.85f}, {12, 6, 1f}};
+        for (float[] l : layers) {
+            p.setStrokeWidth(l[0]);
+            p.setMaskFilter(new BlurMaskFilter(l[1], BlurMaskFilter.Blur.NORMAL));
+            p.setAlpha(Math.round(255 * l[2]));
+            cv.drawPath(path, p);
+        }
+        // The core runs to white, as bright light does.
+        p.setShader(null);
+        p.setColor(0xCCFFFFFF);
+        p.setStrokeWidth(3);
+        p.setMaskFilter(new BlurMaskFilter(3, BlurMaskFilter.Blur.NORMAL));
+        cv.drawPath(path, p);
+        // Fine grain, so it reads as light rather than a flat drawing.
+        Paint grain = new Paint();
+        for (int i = 0; i < 2600; i++) {
+            grain.setColor(r.nextBoolean() ? 0x0FFFFFFF : 0x14000000);
+            cv.drawPoint(r.nextFloat() * w, r.nextFloat() * h, grain);
+        }
+        // A shade at the foot keeps the words legible.
+        g.setShader(new LinearGradient(0, h * 0.45f, 0, h, 0x00000000, 0xB0050810, Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, g);
+        return b;
     }
 }

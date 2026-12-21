@@ -115,6 +115,7 @@ export function widgetExtras(db, day, plan = {}, phone = null) {
     rates: pts.map((p) => ({
       id: p.id,
       name: p.name,
+      ...(p.detail?.trim() ? { q: p.detail.trim() } : {}),
       v: score(row.ratings?.[p.id]) ? row.ratings[p.id] : 0,
     })),
     stack: open
@@ -133,6 +134,12 @@ export function widgetExtras(db, day, plan = {}, phone = null) {
           }),
         }
       : null,
+    // The affirmations widget: how many tenets, and their colours for its
+    // light.
+    affirm: {
+      n: db.tenets.filter(live).length,
+      colors: db.tenets.filter(live).map((t) => colorOf(db, t.id)),
+    },
     tenet: told.length
       ? {
           name: told[n % told.length].name,

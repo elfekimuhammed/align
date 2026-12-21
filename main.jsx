@@ -2653,6 +2653,19 @@ function App() {
       warn(true);
     }
   }, [db]);
+  // A widget can open the app straight into the affirmations: the app asks
+  // Android for the request once it is ready, and again when a widget is
+  // tapped while it is open.
+  useEffect(() => {
+    if (!db) return;
+    window.alignOpen = () => {
+      const what = window.AlignNative?.takeOpen?.();
+      if (what === "affirm" && db.tenets.some((t) => !t.archived))
+        setAffirming(true);
+    };
+    window.alignOpen();
+    return () => delete window.alignOpen;
+  }, [db]);
   // Keep the home-screen widget current, and apply taps made on it.
   const lastWidget = useRef(null);
   useEffect(() => {

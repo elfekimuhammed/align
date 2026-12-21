@@ -25,6 +25,8 @@ A fresh install asks what to call you (skip it if you like), then greets you by 
 - **Back button** (Android) closes an open dialog first, then steps back through the tabs you visited, then Today; only then does it leave the app.
 - **Done log** (Settings) keeps every Done and Undo on commitments and stacks, from the app or the widget, with the time it happened. It's part of the JSON backup and keeps the latest 2,000 entries.
 - **Home-screen widgets** (Android): long-press the home screen, Widgets, ALIGN. Taps change the widget at once, are saved on the phone and are applied the next time ALIGN opens. After midnight they clear yesterday's ticks within half an hour; open ALIGN to load the new day. The widgets wear the app's current palette: a dark card lit from two corners, buttons in its gradient, and rings for the tenets on the Board and the 2×2 score widget.
+  - **ALIGN affirmations** (2×2) shows a light poster in your colours with today's tenet; tap it to go straight into the affirmations. The tenet widget opens them too.
+  - **Rate** (4×2) shows one vital at a time with its question, ‹ › arrows to move between vitals, and 1–5 below. Rating one moves on to the next unrated vital; the dots show which are done. A Rate widget added before this change may need resizing to 2 rows.
   - **ALIGN board** (4×6, full screen): greeting, this week's score with its change, a ring per tenet and each tenet's week average, planned time left and when to start, Next up with Done, two more open items, the stack in progress as tappable habits, a 1–5 rating for the next unrated vital, and a tenet line.
   - **ALIGN today** (4×3): today's commitments and stacks with Done buttons.
   - **ALIGN next up** (2×1): the next open commitment or stack and a Done button.
