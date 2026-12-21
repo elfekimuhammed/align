@@ -983,3 +983,15 @@ test("a weekly quota is planned for today by choice or by need", () => {
     false,
   );
 });
+
+test("a plan for today is gone the next day, which starts at 4 AM", () => {
+  const db = sample();
+  const c = commitment({ perWeek: 3 });
+  db.commitments = [c];
+  db.days["2026-12-21"] = { plan: { c1: true } };
+  assert.equal(plannedOn(db, c, "2026-12-21"), true);
+  assert.equal(plannedOn(db, c, "2026-12-22"), false);
+  // 3:30 AM on the 22nd still belongs to the 21st; 4 AM starts the 22nd.
+  assert.equal(dayOf(new Date("2026-12-22T03:30:00")), "2026-12-21");
+  assert.equal(dayOf(new Date("2026-12-22T04:00:00")), "2026-12-22");
+});

@@ -802,13 +802,6 @@ function Library({ db, update, edit, type, setType }) {
             <div className="lib-tools">
               <button
                 className="icon-btn"
-                aria-label={"Edit " + x.name}
-                onClick={() => edit(type, x)}
-              >
-                {glyph("edit")}
-              </button>
-              <button
-                className="icon-btn"
                 aria-label={"Move " + x.name + " up"}
                 disabled={!i}
                 onClick={() => move(i, i - 1)}
@@ -822,6 +815,15 @@ function Library({ db, update, edit, type, setType }) {
                 onClick={() => move(i, i + 1)}
               >
                 {glyph("down")}
+              </button>
+            </div>
+            <div className="lib-tools">
+              <button
+                className="icon-btn"
+                aria-label={"Edit " + x.name}
+                onClick={() => edit(type, x)}
+              >
+                {glyph("edit")}
               </button>
               <button
                 className="icon-btn"
@@ -1467,9 +1469,9 @@ function QuickNote({ save }) {
         onClick={() => setOpen(true)}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
-          <path d="M4 20h4L19 9l-4-4L4 16v4z" />
+          <path d="M5 3h10l4 4v14H5z" />
+          <path d="M15 3v4h4M8.5 11h7M8.5 14.5h7M8.5 18h4" />
         </svg>
-        <span>Note</span>
       </button>
       {saved > 0 && (
         <div className="qn-toast" role="status" key={saved}>

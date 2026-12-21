@@ -55,6 +55,10 @@ try {
   await click("Stress 5");
   await click("Mood Skip");
   await click("Library");
+  // Wait for the page switch to finish: Today's setup card also has a
+  // "New tenet" button until it is hidden.
+  await page.locator("main:not([data-stale])").waitFor();
+  await page.getByRole("heading", { name: "My library" }).waitFor();
   await click("New tenet");
   await page.getByLabel("Name").fill("Care");
   await click("Save tenet");
