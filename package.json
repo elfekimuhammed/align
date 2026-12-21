@@ -19,8 +19,13 @@
   },
   "homepage": "https://github.com/elfekimuhammed/align#readme",
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/fraunces": "^5.3.2",
     "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource-variable/syne": "^5.3.1",
+    "@fontsource-variable/unbounded": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/instrument-serif": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

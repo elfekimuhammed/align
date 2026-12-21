@@ -70,32 +70,40 @@ export const TEMPLATES = {
   },
 };
 const PICKS = Object.keys(TEMPLATES),
-  // The last card lists every tenet low on the page.
-  ENDS = ["low-flow", "low-arc"],
+  // Type sets: the faces a poster's words may take (style.css, .t-*).
+  TYPES = ["grotesk", "gallery", "future", "bold", "editorial", "soft"],
+  // Rounds drawn ahead: each round round the tenets gets new light.
+  ROUNDS = 40,
   // Extra colours the light may borrow, and deep grounds to set it on.
   EXTRA = ["#7b4dff", "#ff4fd8", "#3de0ff", "#3d5bff", "#ff8a5b"].map(rgb),
   GROUNDS = ["#040a24", "#0b0626", "#031a22", "#12061c", "#020b1f"].map(rgb);
 
-// One look per poster: intro, each tenet, then all together. Each takes a
-// template at random (never the same twice running) and random colours
-// around its tenet's own.
+// One look per poster: the intro, then each tenet, round after round. Each
+// takes a template at random (never the same twice running) and random
+// colours around its tenet's own, so no round looks like the last.
 function looksFor(db, tenets, colors, seed) {
   const n = tenets.length,
     r = rng(seed),
     pick = (xs) => xs[Math.floor(r() * xs.length)],
     pal = colors.map(rgb),
     out = [];
-  let last = null;
-  for (let i = 0; i <= n + 1; i++) {
-    const x = i > 0 && i <= n ? tenets[i - 1] : null,
+  let last = null,
+    lastType = null;
+  for (let i = 0; i <= n * ROUNDS; i++) {
+    const x = i > 0 ? tenets[(i - 1) % n] : null,
       tone = x ? rgb(colorOf(db, x.id)) : pick(pal),
       others = [...pal, ...EXTRA].filter((c) => c.join() !== tone.join());
     let name;
-    do name = pick(i > n ? ENDS : PICKS);
+    do name = pick(PICKS);
     while (name === last);
     last = name;
+    let type;
+    do type = pick(TYPES);
+    while (type === lastType);
+    lastType = type;
     out.push({
       ...TEMPLATES[name],
+      type,
       tone,
       stops: [pick(others), tone, pick(others)],
       ground: pick(GROUNDS),
@@ -169,22 +177,24 @@ function Split({ text, letters, quiet }) {
 // type's layout are drawn again each time it opens. Moving on, the light
 // pours, spreads, blooms or drifts into the next poster (Light.js), and the
 // words follow it in. After the last tenet it goes round again, as long as
-// you like; Finish (or ✕) returns to the app.
+// you like, each round in new light; Finish returns to the app.
 export function Affirm({ db, colors, close }) {
   const tenets = db.tenets.filter((t) => !t.archived),
     n = tenets.length,
     // Steps count every tap: 0 is the opening card, then the tenets in turn,
-    // round and round. A step's poster is 0 or a tenet's (1..n).
+    // round and round. Each step has its own poster, until the drawn rounds
+    // run out and they come round again.
     [shown, setShown] = useState(0),
-    poster = (s) => (s === 0 ? 0 : ((s - 1) % n) + 1),
+    poster = (s) => (s === 0 ? 0 : ((s - 1) % (n * ROUNDS)) + 1),
+    tenetAt = (s) => (s === 0 ? 0 : ((s - 1) % n) + 1),
     [looks] = useState(() =>
       looksFor(db, tenets, colors, 1 + Math.floor(Math.random() * 1e6)),
     ),
-    at = poster(shown),
+    at = tenetAt(shown),
     t = at > 0 ? tenets[at - 1] : null,
     round = shown > 0 ? Math.floor((shown - 1) / n) + 1 : 0,
     motion = db.motion && !still(),
-    look = looks[at];
+    look = looks[poster(shown)];
   // The light, or soft gradients if this device cannot draw it.
   const canvas = useRef(null),
     light = useRef(null),
@@ -229,7 +239,7 @@ export function Affirm({ db, colors, close }) {
   };
   // The words of one step's card.
   const words = (step, quiet) => {
-    const i = poster(step),
+    const i = tenetAt(step),
       x = i > 0 ? tenets[i - 1] : null,
       name = (s) => (
         <h2 style={{ "--len": longest(s) }}>
@@ -318,24 +328,29 @@ export function Affirm({ db, colors, close }) {
               (round > 1 ? ` · Round ${round}` : "")
             : db.name || "ALIGN"}
         </small>
-        <button aria-label="Close affirmations" onClick={() => leave(close)}>
-          ✕
-        </button>
       </div>
       {leaving && (
         <div
-          className={"words leaving " + looks[poster(leaving.from)].layout}
+          className={
+            "words leaving " +
+            looks[poster(leaving.from)].layout +
+            " t-" +
+            looks[poster(leaving.from)].type
+          }
           key={"out" + leaving.from}
           aria-hidden="true"
         >
           {words(leaving.from, true)}
         </div>
       )}
-      <div className={"words " + look.layout} key={shown} onClick={advance}>
+      <div
+        className={"words " + look.layout + " t-" + look.type}
+        key={shown}
+        onClick={advance}
+      >
         {words(shown)}
       </div>
       <button className="aff-end" onClick={() => leave(close)}>
-        <i aria-hidden="true" />
         Finish
       </button>
       <button className="affirm-tap" onClick={(e) => advance(e)}>
