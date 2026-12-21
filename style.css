@@ -438,6 +438,10 @@ textarea {
   }
 }
 
+/* Decoration may bleed past the edges, but never widens the page. */
+.app {
+  overflow-x: clip;
+}
 /* ---------- hero with the dot landscape ---------- */
 .hero {
   position: relative;
@@ -459,8 +463,8 @@ textarea {
 .hero::before {
   content: "";
   position: absolute;
-  left: -12%;
-  right: -12%;
+  left: 0;
+  right: 0;
   top: 0;
   height: calc(var(--field-h, 110px) + 50px);
   pointer-events: none;
@@ -4894,7 +4898,7 @@ section > .row:first-child + article {
 .qn-tab {
   position: fixed;
   right: 0;
-  top: 58%;
+  bottom: calc(112px + env(safe-area-inset-bottom));
   z-index: 30;
   display: grid;
   place-items: center;
