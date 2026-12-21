@@ -70,6 +70,8 @@ export const TEMPLATES = {
   },
 };
 const PICKS = Object.keys(TEMPLATES),
+  // Type sets: the faces a poster's words may take (style.css, .t-*).
+  TYPES = ["grotesk", "gallery", "future", "bold", "editorial", "soft"],
   // Rounds drawn ahead: each round round the tenets gets new light.
   ROUNDS = 40,
   // Extra colours the light may borrow, and deep grounds to set it on.
@@ -85,7 +87,8 @@ function looksFor(db, tenets, colors, seed) {
     pick = (xs) => xs[Math.floor(r() * xs.length)],
     pal = colors.map(rgb),
     out = [];
-  let last = null;
+  let last = null,
+    lastType = null;
   for (let i = 0; i <= n * ROUNDS; i++) {
     const x = i > 0 ? tenets[(i - 1) % n] : null,
       tone = x ? rgb(colorOf(db, x.id)) : pick(pal),
@@ -94,8 +97,13 @@ function looksFor(db, tenets, colors, seed) {
     do name = pick(PICKS);
     while (name === last);
     last = name;
+    let type;
+    do type = pick(TYPES);
+    while (type === lastType);
+    lastType = type;
     out.push({
       ...TEMPLATES[name],
+      type,
       tone,
       stops: [pick(others), tone, pick(others)],
       ground: pick(GROUNDS),
@@ -323,14 +331,23 @@ export function Affirm({ db, colors, close }) {
       </div>
       {leaving && (
         <div
-          className={"words leaving " + looks[poster(leaving.from)].layout}
+          className={
+            "words leaving " +
+            looks[poster(leaving.from)].layout +
+            " t-" +
+            looks[poster(leaving.from)].type
+          }
           key={"out" + leaving.from}
           aria-hidden="true"
         >
           {words(leaving.from, true)}
         </div>
       )}
-      <div className={"words " + look.layout} key={shown} onClick={advance}>
+      <div
+        className={"words " + look.layout + " t-" + look.type}
+        key={shown}
+        onClick={advance}
+      >
         {words(shown)}
       </div>
       <button className="aff-end" onClick={() => leave(close)}>
