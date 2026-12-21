@@ -455,6 +455,22 @@ textarea {
 .hero > div {
   position: relative;
 }
+/* A soft dark pool behind the dots, so the glare never washes them out. */
+.hero::before {
+  content: "";
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  top: 0;
+  height: calc(var(--field-h, 110px) + 50px);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 70% 60% at 50% 45%,
+    color-mix(in srgb, var(--bg) 78%, transparent),
+    color-mix(in srgb, var(--bg) 40%, transparent) 60%,
+    transparent
+  );
+}
 .date label {
   margin: 0;
   position: relative;
@@ -921,6 +937,9 @@ form .row label {
   }
   .field {
     height: 76px;
+  }
+  .hero {
+    --field-h: 76px;
   }
   h1 {
     font-size: 40px;
@@ -3899,6 +3918,19 @@ label.or {
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
+  /* The glare stays out of the top of the screen, where the dots move. */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.18) 0,
+    rgba(0, 0, 0, 0.18) 150px,
+    #000 420px
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.18) 0,
+    rgba(0, 0, 0, 0.18) 150px,
+    #000 420px
+  );
 }
 /* Light behind the glass: two large, soft glows in the palette's colours
    drift slowly behind the see-through cards, and a faint film grain sits
