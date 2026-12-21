@@ -167,19 +167,23 @@ function Split({ text, letters, quiet }) {
 // ring or wave in its colour and the palette's, over a deep ground with
 // grain, and its words set like a poster. The shapes, their order and the
 // type's layout are drawn again each time it opens. Moving on, the light
-// pours, spreads, blooms, drifts, turns or washes into the next poster
-// (Light.js), and the words follow it in.
-export function Affirm({ db, colors, close, checkIn }) {
+// pours, spreads, blooms or drifts into the next poster (Light.js), and the
+// words follow it in. After the last tenet it goes round again, as long as
+// you like; Finish (or ✕) returns to the app.
+export function Affirm({ db, colors, close }) {
   const tenets = db.tenets.filter((t) => !t.archived),
     n = tenets.length,
+    // Steps count every tap: 0 is the opening card, then the tenets in turn,
+    // round and round. A step's poster is 0 or a tenet's (1..n).
     [shown, setShown] = useState(0),
+    poster = (s) => (s === 0 ? 0 : ((s - 1) % n) + 1),
     [looks] = useState(() =>
       looksFor(db, tenets, colors, 1 + Math.floor(Math.random() * 1e6)),
     ),
-    done = shown > n,
-    t = shown > 0 && !done ? tenets[shown - 1] : null,
+    at = poster(shown),
+    t = at > 0 ? tenets[at - 1] : null,
+    round = shown > 0 ? Math.floor((shown - 1) / n) + 1 : 0,
     motion = db.motion && !still(),
-    at = Math.min(shown, n + 1),
     look = looks[at];
   // The light, or soft gradients if this device cannot draw it.
   const canvas = useRef(null),
@@ -206,8 +210,8 @@ export function Affirm({ db, colors, close, checkIn }) {
     return () => clearTimeout(id);
   }, [leaving]);
   const advance = (e) => {
-    if (done || closing) return;
-    const cue = light.current?.go(Math.min(shown + 1, n + 1), {
+    if (closing) return;
+    const cue = light.current?.go(poster(shown + 1), {
       x: e?.clientX ? e.clientX / innerWidth : 0.5,
       y: e?.clientY ? e.clientY / innerHeight : 0.6,
     }) || { ms: motion ? 1000 : 0 };
@@ -223,9 +227,10 @@ export function Affirm({ db, colors, close, checkIn }) {
     setClosing(true);
     setTimeout(fn, 340);
   };
-  // The words of one card.
-  const words = (i, quiet) => {
-    const x = i > 0 && i <= n ? tenets[i - 1] : null,
+  // The words of one step's card.
+  const words = (step, quiet) => {
+    const i = poster(step),
+      x = i > 0 ? tenets[i - 1] : null,
       name = (s) => (
         <h2 style={{ "--len": longest(s) }}>
           <Split text={s} letters quiet={quiet} />
@@ -241,36 +246,14 @@ export function Affirm({ db, colors, close, checkIn }) {
           </p>
         </>
       );
-    if (x)
-      return (
-        <>
-          {name(x.name)}
-          {x.detail && (
-            <p>
-              <Split text={x.detail} quiet={quiet} />
-            </p>
-          )}
-        </>
-      );
     return (
       <>
-        {name(db.persona || "Aligned")}
-        <ul>
-          {tenets.map((y, k) => (
-            <li key={y.id} style={{ "--k": k }}>
-              {y.name}
-            </li>
-          ))}
-        </ul>
-        <button
-          className="aff-go"
-          onClick={(e) => {
-            e.stopPropagation();
-            leave(checkIn);
-          }}
-        >
-          Start check-in
-        </button>
+        {name(x.name)}
+        {x.detail && (
+          <p>
+            <Split text={x.detail} quiet={quiet} />
+          </p>
+        )}
       </>
     );
   };
@@ -297,10 +280,7 @@ export function Affirm({ db, colors, close, checkIn }) {
   return (
     <div
       className={
-        "affirm poster" +
-        (done ? " complete" : "") +
-        (motion ? "" : " still") +
-        (closing ? " closing" : "")
+        "affirm poster" + (motion ? "" : " still") + (closing ? " closing" : "")
       }
       role="dialog"
       aria-modal="true"
@@ -312,21 +292,31 @@ export function Affirm({ db, colors, close, checkIn }) {
         {flat && (
           <>
             {leaving && (
-              <i key={"f" + leaving.from} style={glow(looks[leaving.from])} />
+              <i
+                key={"f" + leaving.from}
+                style={glow(looks[poster(leaving.from)])}
+              />
             )}
-            <i key={"f" + at} className="on" style={glow(look)} />
+            <i key={"f" + shown} className="on" style={glow(look)} />
           </>
         )}
       </div>
       {flat && <i className="grain" aria-hidden="true" />}
       <div className="aff-progress" aria-hidden="true">
         {tenets.map((x, i) => (
-          <i key={x.id} data-on={i < shown ? "" : undefined} />
+          <i
+            key={x.id + "-" + round}
+            data-on={i < at ? "" : undefined}
+            data-now={i === at - 1 ? "" : undefined}
+          />
         ))}
       </div>
       <div className="affirm-top">
         <small key={shown}>
-          {t ? `Tenet ${num(shown - 1)} — ${num(n - 1)}` : db.name || "ALIGN"}
+          {t
+            ? `Tenet ${num(at - 1)} — ${num(n - 1)}` +
+              (round > 1 ? ` · Round ${round}` : "")
+            : db.name || "ALIGN"}
         </small>
         <button aria-label="Close affirmations" onClick={() => leave(close)}>
           ✕
@@ -334,7 +324,7 @@ export function Affirm({ db, colors, close, checkIn }) {
       </div>
       {leaving && (
         <div
-          className={"words leaving " + looks[leaving.from].layout}
+          className={"words leaving " + looks[poster(leaving.from)].layout}
           key={"out" + leaving.from}
           aria-hidden="true"
         >
@@ -344,16 +334,13 @@ export function Affirm({ db, colors, close, checkIn }) {
       <div className={"words " + look.layout} key={shown} onClick={advance}>
         {words(shown)}
       </div>
-      {!done && (
-        <>
-          <button className="affirm-tap" onClick={(e) => advance(e)}>
-            {shown ? "Next" : "Begin"} <i aria-hidden="true" />
-          </button>
-          <button className="aff-skip" onClick={() => leave(checkIn)}>
-            Skip
-          </button>
-        </>
-      )}
+      <button className="aff-end" onClick={() => leave(close)}>
+        <i aria-hidden="true" />
+        Finish
+      </button>
+      <button className="affirm-tap" onClick={(e) => advance(e)}>
+        {shown ? "Next" : "Begin"} <i aria-hidden="true" />
+      </button>
     </div>
   );
 }

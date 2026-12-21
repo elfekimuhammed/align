@@ -48,7 +48,7 @@ export function segments(parts, lit) {
 }
 
 // How well commitments and stacks were kept, week by week, over the period.
-// `weeks` is the period's Monday-start weeks (each a list of its days inside
+// `weeks` is the period's Sunday-start weeks (each a list of its days inside
 // the period). Today only counts once it's done, so an open day isn't a miss.
 export function keeping(db, weeks, day, helpers) {
   const { scheduled, live, isDone, weekStart, shift, colorOf } = helpers,
@@ -251,7 +251,11 @@ export function trends(db, dates, points) {
     points.some((p) => ok(db.days[d]?.ratings?.[p.id])),
   );
   if (first < 0) return { days: [], lines: [] };
-  const days = dates.slice(first),
+  // From the first rated day to the last, so an unrated today doesn't leave
+  // the right of the chart empty.
+  let last = dates.length - 1;
+  while (!points.some((p) => ok(db.days[dates[last]]?.ratings?.[p.id]))) last--;
+  const days = dates.slice(first, last + 1),
     n = days.length,
     w = n < 10 ? 0 : Math.max(2, Math.round(n / 8));
   const lines = points

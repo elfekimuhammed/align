@@ -11,6 +11,8 @@ import {
   due,
   weekStart,
   weekCount,
+  weekly,
+  plannedOn,
   weighted,
   logDone,
   stackMark,
@@ -166,13 +168,15 @@ test("a fresh install has no preloaded library", () => {
   assert.equal(validate({ ...db, name: 5 }), false);
 });
 
-test("weekly quotas count done days from Monday", () => {
+test("weekly quotas count done days from Sunday", () => {
   const db = sample();
   const c = commitment({ perWeek: 3 });
   db.commitments = [c];
-  assert.equal(weekStart("2026-12-19"), "2026-12-14");
-  assert.equal(weekStart("2026-12-14"), "2026-12-14");
-  db.days["2026-12-13"] = { actual: { [c.id]: 1 } };
+  // Saturday 19 Dec ends the week that began on Sunday 13 Dec.
+  assert.equal(weekStart("2026-12-19"), "2026-12-13");
+  assert.equal(weekStart("2026-12-13"), "2026-12-13");
+  assert.equal(weekStart("2026-12-20"), "2026-12-20");
+  db.days["2026-12-12"] = { actual: { [c.id]: 1 } };
   db.days["2026-12-15"] = { actual: { [c.id]: 1 } };
   db.days["2026-12-18"] = { actual: { [c.id]: 1 } };
   assert.equal(weekCount(db, c, "2026-12-19"), 2);
@@ -856,13 +860,13 @@ test("weekly quotas: rest days after the quota are not skips", () => {
   db.days = {};
   // Mon, Tue done (quota met), Wed-Sun rest; ratings every day.
   const week = [
+    "2026-12-13",
     "2026-12-14",
     "2026-12-15",
     "2026-12-16",
     "2026-12-17",
     "2026-12-18",
     "2026-12-19",
-    "2026-12-20",
   ];
   week.forEach((d, i) => {
     db.days[d] = {
@@ -931,4 +935,51 @@ test("trend lines and the punch card", () => {
     const wd = new Date(d + "T12:00:00").getDay();
     assert.equal(row.cells[i], [1, 3, 5].includes(wd) ? "miss" : "rest");
   });
+});
+
+test("a weekly quota is planned for today by choice or by need", () => {
+  const db = sample();
+  const c = commitment({ perWeek: 3, minutes: 30 });
+  db.commitments = [c];
+  // Monday 14 Dec: one done on Sunday, two to go, six days left.
+  db.days["2026-12-13"] = { actual: { c1: 1 } };
+  let w = weekly(db, c, "2026-12-14");
+  assert.deepEqual(w, { count: 1, need: 2, days: 6, must: false });
+  assert.equal(plannedOn(db, c, "2026-12-14"), false);
+  // Say "today": it is planned.
+  db.days["2026-12-14"] = { plan: { c1: true } };
+  assert.equal(plannedOn(db, c, "2026-12-14"), true);
+  assert.ok(validate(db));
+  // Friday 18 Dec with still two to go: Friday and Saturday are both needed.
+  w = weekly(db, c, "2026-12-18");
+  assert.deepEqual(w, { count: 1, need: 2, days: 2, must: true });
+  assert.equal(plannedOn(db, c, "2026-12-18"), true);
+  // You can still take it off.
+  db.days["2026-12-18"] = { plan: { c1: false } };
+  assert.equal(plannedOn(db, c, "2026-12-18"), false);
+  // Done today counts as planned, whatever the plan said.
+  db.days["2026-12-18"] = { plan: { c1: false }, actual: { c1: 1 } };
+  assert.equal(plannedOn(db, c, "2026-12-18"), true);
+  assert.equal(weekly(db, c, "2026-12-18").must, false);
+  // Met for the week: nothing more is planned.
+  db.days["2026-12-15"] = { actual: { c1: 1 } };
+  db.days["2026-12-19"] = { plan: { c1: true } };
+  assert.equal(weekly(db, c, "2026-12-19").need, 0);
+  assert.equal(plannedOn(db, c, "2026-12-19"), false);
+  // A new week starts on Sunday with the full quota again.
+  assert.deepEqual(weekly(db, c, "2026-12-20"), {
+    count: 0,
+    need: 3,
+    days: 7,
+    must: false,
+  });
+  // Daily commitments are planned whenever they are due.
+  const d = commitment({ id: "d1", week: [1] });
+  assert.equal(plannedOn(db, d, "2026-12-14"), true);
+  assert.equal(plannedOn(db, d, "2026-12-15"), false);
+  // A plan must be true or false.
+  assert.equal(
+    validate({ ...db, days: { "2026-12-14": { plan: { c1: "yes" } } } }),
+    false,
+  );
 });
