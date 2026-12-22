@@ -132,6 +132,7 @@ export const Evening = memo(function Evening({
     { shown, closing, leave, light } = run,
     vital = vitals[shown],
     before = vital && db.days[shift(day, -1)]?.ratings?.[vital.id],
+    rated = vital && score(given[vital.id]),
     // The number under the finger, before it is let go.
     [touched, touch] = useState(null),
     // The answer just given, while the light takes it in.
@@ -144,7 +145,10 @@ export const Evening = memo(function Evening({
       if (to > n) return leave();
       if (to < 0) return;
       if (to === n) {
-        const all = vitals.map((p) => given[p.id]).filter(score);
+        const all = db.points
+          .filter((p) => !p.archived)
+          .map((p) => given[p.id])
+          .filter(score);
         light("mood", n, all.length ? moodOf(avg(all)) : WAITING);
       }
       run.go(to, at);
@@ -257,6 +261,8 @@ export const Evening = memo(function Evening({
             onPointerDown={(e) => {
               if (e.button || held.current != null) return;
               held.current = e.pointerId;
+              // Changing the answer: this vital stays until it is let go.
+              clearTimeout(next.current);
               e.currentTarget.setPointerCapture?.(e.pointerId);
               slide(e);
             }}
@@ -303,9 +309,10 @@ export const Evening = memo(function Evening({
       {!vital && <Shape {...{ db, day, given }} />}
       <button
         className="affirm-tap"
-        onClick={() => (vital ? answer(0) : leave())}
+        // One that has its rating keeps it: this only moves on.
+        onClick={() => (!vital ? leave() : rated ? go(shown + 1) : answer(0))}
       >
-        {vital ? "Skip" : "Done"} <i aria-hidden="true" />
+        {!vital ? "Done" : rated ? "Next" : "Skip"} <i aria-hidden="true" />
       </button>
     </Posters>
   );

@@ -97,10 +97,17 @@ try {
       .getAttribute("aria-pressed"),
     "true",
   );
+  // Moving on past one that is rated leaves its rating alone.
+  await evening.getByRole("button", { name: "Next" }).click();
+  await evening.getByRole("group", { name: "Rate Health" }).waitFor();
   await evening.getByRole("button", { name: "Finish" }).click();
   await evening.waitFor({ state: "detached" });
   assert.equal(
     await page.getByLabel("Drive 4").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await page.getByLabel("Discipline 2").getAttribute("aria-pressed"),
     "true",
   );
   // Tapping a number again clears it.
