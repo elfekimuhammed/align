@@ -8,7 +8,29 @@
     <title>ALIGN · Personal dashboard</title>
   </head>
   <body style="margin: 0; background: #0a0b0c">
-    <div id="root"></div>
+    <!-- The top of the app, already in place while the script loads: the first
+         thing on the screen at launch. The app draws over it, exactly there
+         (check.mjs compares the two). -->
+    <div id="root">
+      <div class="app">
+        <header>
+          <div class="wrap row">
+            <strong
+              ><button class="brand" tabindex="-1">
+                <img src="/align.svg" alt="" /></button
+              >ALIGN</strong
+            >
+          </div>
+        </header>
+      </div>
+    </div>
     <script type="module" src="/main.jsx"></script>
+    <!-- The posters' typefaces wait here, inert: half the file, and as part of
+         the script they would hold up every launch (addFaces, posters.js). -->
+    <template id="faces">
+      <style>
+        @import "./posters.css";
+      </style>
+    </template>
   </body>
 </html>

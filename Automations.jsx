@@ -6,6 +6,7 @@ import {
   decide,
   undo,
   sensors,
+  inside,
   timed,
   windowText,
   HHMM,
@@ -35,7 +36,9 @@ function Builder({ db, existing, save, close }) {
   );
   const target = targets.find((x) => x.id === r.target);
   const source =
-    steps.find((x) => x.id === r.source)?.label || sensors[r.source];
+    steps.find((x) => x.id === r.source)?.label ||
+    sensors[r.source] ||
+    inside[r.source];
   return (
     <form
       onSubmit={(e) => {
@@ -64,6 +67,13 @@ function Builder({ db, existing, save, close }) {
           </option>
           <optgroup label="Phone signals">
             {Object.entries(sensors).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="In ALIGN">
+            {Object.entries(inside).map(([id, label]) => (
               <option key={id} value={id}>
                 {label}
               </option>
@@ -232,10 +242,10 @@ export default function Automations({ db, set, status, day, go, modal }) {
             </button>
           </div>
           <p>
-            Link a phone signal or a habit you check off to another activity.
-            Links run for today while ALIGN is open and when you come back to
-            it. Ask-first links also show as a yes/no question on the ALIGN
-            check and board widgets.
+            Link a phone signal, reading your affirmations, or a habit you check
+            off to another activity. Links run for today while ALIGN is open and
+            when you come back to it. Ask-first links also show as a yes/no
+            question on the ALIGN check and board widgets.
           </p>
           {!items.length && (
             <article>

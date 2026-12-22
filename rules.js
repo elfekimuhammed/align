@@ -7,6 +7,8 @@ export const sensors = {
   screen: "Screen minutes",
   unlocks: "Unlocks",
 };
+// Things done in ALIGN itself, known without the phone's signals.
+export const inside = { read: "Affirmations read" };
 // Triggers that happen at a moment, which a link can limit to a time of day
 // ("Phone unlocked between 6:00 and 8:00").
 export const timed = (source) => source === "first" || source === "wake";
@@ -68,29 +70,35 @@ export function evaluate(db, day, rule, phone) {
       ? list.find((x) => x.id === choice.ref && x.field === "actual")
       : choice,
     step = list.find((x) => x.id === rule.source && x.field === "done");
-  const { source, min } = rule;
+  const { source, min } = rule,
+    own = Object.hasOwn(inside, source);
   const at = timed(source) ? moment(row, rule, phone, day) : null;
   const title = step
     ? "Finish " + step.label
-    : timed(source)
-      ? sensors[source] + windowText(rule.window)
-      : (sensors[source] || "Missing habit") + " ≥ " + min;
+    : own
+      ? inside[source]
+      : timed(source)
+        ? sensors[source] + windowText(rule.window)
+        : (sensors[source] || "Missing habit") + " ≥ " + min;
   const name = choice?.label || "Missing activity";
   const amount = step
     ? stepDone(db, row, step)
-    : timed(source)
-      ? at
-      : (row.corrections?.[source] ?? row.signals?.[source]);
-  const reason = step
-    ? title
-    : timed(source)
-      ? at == null
-        ? title
-        : sensors[source] + " at " + clock(at)
-      : title + " · observed " + (amount ?? "—");
+    : own
+      ? row[source]
+      : timed(source)
+        ? at
+        : (row.corrections?.[source] ?? row.signals?.[source]);
+  const reason =
+    step || own
+      ? title
+      : timed(source)
+        ? at == null
+          ? title
+          : sensors[source] + " at " + clock(at)
+        : title + " · observed " + (amount ?? "—");
   const receipt = row.actions?.[rule.id];
   let state;
-  if (!target || (!step && !Object.hasOwn(sensors, source)))
+  if (!target || (!step && !own && !Object.hasOwn(sensors, source)))
     state = "Edit this link";
   else if (rule.paused) state = "Paused";
   else if (receipt) state = receipt.state;
@@ -112,6 +120,7 @@ export function evaluate(db, day, rule, phone) {
     state = "Waiting for a manual check-off";
   else if (
     !step &&
+    !own &&
     !(source === "work" || source === "first"
       ? phone?.running
       : phone?.screen && phone?.access)
@@ -120,7 +129,11 @@ export function evaluate(db, day, rule, phone) {
   else if (timed(source) && at != null && !inWindow(at, rule.window))
     state = "Outside the time today";
   else if (
-    step ? !amount : timed(source) ? at == null : amount == null || amount < min
+    step || own
+      ? !amount
+      : timed(source)
+        ? at == null
+        : amount == null || amount < min
   )
     state = "Waiting";
   else state = "Ready";

@@ -10,6 +10,7 @@ import {
 import React, {
   useState,
   useEffect,
+  useCallback,
   useRef,
   useDeferredValue,
   startTransition,
@@ -17,9 +18,14 @@ import React, {
 import { createRoot } from "react-dom/client";
 import "./fonts.css";
 import "./style.css";
+import "./poster.css";
 import Field from "./Field";
 import { colorOf, UNLINKED, SERIES } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
+import { Evening } from "./Evening";
+import Glow from "./Glow";
+import { getStage } from "./Stage";
+import { addFaces } from "./posters";
 import { Meter, Count, trend } from "./Signals";
 import {
   breakdown,
@@ -28,6 +34,7 @@ import {
   moods,
   trends,
   punch,
+  readings,
 } from "./breakdown";
 import { TrendChart, Columns, Punch } from "./Trend";
 import { widgetState, applyWidget } from "./widget";
@@ -44,6 +51,7 @@ import {
   shift,
   score,
   avg,
+  isEvening,
   scheduled,
   due,
   isDone,
@@ -227,13 +235,19 @@ const clockAt = (hhmm, minus = 0) => {
 };
 const fmtClock = (d) =>
   d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-const display = (d) =>
-  new Date(d + "T12:00:00").toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+const DAYS = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(
+    " ",
+  ),
+  MONTHS =
+    "January February March April May June July August September October November December".split(
+      " ",
+    );
+// "Tuesday, December 22, 2026". Written out here because the phone's own date
+// formatter takes a moment to load, which would hold up the first screen.
+const display = (d) => {
+  const at = new Date(d + "T12:00:00");
+  return `${DAYS[at.getDay()]}, ${MONTHS[at.getMonth()]} ${at.getDate()}, ${at.getFullYear()}`;
+};
 const getTags = (db, x) =>
   db.tenets
     .filter((t) => !t.archived && x.tags.includes(t.id))
@@ -247,57 +261,81 @@ const fedBy = (db, m) =>
   db.commitments.filter((c) => active(c) && (c.feeds || []).includes(m.id));
 const plural = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
 const buzz = () => navigator.vibrate?.(12);
+// The tabs, each a few thin lines like the posters' and one point of light
+// (.light), which is lit on the open tab: the sun coming up over water, a
+// thought rising from an open book, the top stone of a cairn, the latest point
+// of a wave, the knobs of two sliders. The parts marked m move into place as
+// the tab opens (style.css, "the tabs").
 const ICONS = {
   Today: (
     <>
-      <rect x="5" y="5" width="14" height="14" />
-      <path d="M12 1v4M12 19v4M1 12h4M19 12h4" />
-      <rect
-        x="10"
-        y="10"
-        width="4"
-        height="4"
-        fill="currentColor"
-        stroke="none"
-      />
+      <path className="m rise light" d="M5.8 12.9a6.2 6.2 0 0 1 12.4 0z" />
+      <path d="M1.8 12.9h20.4" />
+      <path className="m ebb" d="M6 16.6h12" />
+      <path className="m ebb faint" style={{ "--i": 1 }} d="M9.6 20.2h4.8" />
     </>
   ),
   Library: (
     <>
-      <rect x="3" y="3" width="5" height="18" />
-      <rect x="10" y="3" width="5" height="18" />
-      <path d="M17.6 4.4l3.6 1-3.9 15-3.6-1" />
+      <path
+        className="m open"
+        d="M12 11.2C9.6 9.3 6 8.5 2.2 9v10.4c3.8-.5 7.4.3 9.8 2.2z"
+      />
+      <path
+        className="m open"
+        d="M12 11.2c2.4-1.9 6-2.7 9.8-2.2v10.4c-3.8-.5-7.4.3-9.8 2.2z"
+      />
+      <circle className="m lift light" cx="12" cy="4.6" r="2.4" />
     </>
   ),
   Stacks: (
     <>
-      <rect x="2" y="2" width="12" height="6" />
-      <rect x="6" y="9" width="12" height="6" />
-      <rect x="10" y="16" width="12" height="6" />
+      <ellipse className="m drop" cx="12" cy="18.6" rx="9.4" ry="3" />
+      <ellipse
+        className="m drop"
+        style={{ "--i": 1 }}
+        cx="12.6"
+        cy="12.5"
+        rx="6.2"
+        ry="2.7"
+      />
+      <ellipse
+        className="m drop light"
+        style={{ "--i": 2 }}
+        cx="11.2"
+        cy="6.7"
+        rx="3.9"
+        ry="2.6"
+      />
     </>
   ),
-  Automations: <path d="M13 2L4 14h7l-1 8 9-12h-7z" />,
   Analysis: (
     <>
-      <path d="M2 21h20" />
-      <rect x="4" y="12" width="4" height="6" />
-      <rect x="10" y="7" width="4" height="11" />
-      <rect x="16" y="3" width="4" height="15" />
+      <path
+        className="m swell"
+        d="M1.8 19.2c3.8 0 4-12.2 7.6-12.2 3.4 0 3.2 8.4 6 8.4 2 0 2.7-2.6 3.3-5.6"
+      />
+      <circle className="m pop light" cx="19.3" cy="6.6" r="2.6" />
     </>
   ),
   Settings: (
     <>
-      <path d="M2 6h20M2 12h20M2 18h20" />
-      <rect x="5" y="3" width="4" height="6" className="knob" />
-      <rect x="14" y="9" width="4" height="6" className="knob" />
-      <rect x="8" y="15" width="4" height="6" className="knob" />
+      <path d="M1.8 7.4h20.4M1.8 16.6h20.4" />
+      <circle className="m slip light" cx="15.6" cy="7.4" r="3" />
+      <circle
+        className="m slip light"
+        style={{ "--i": 1 }}
+        cx="8.4"
+        cy="16.6"
+        r="3"
+      />
     </>
   ),
 };
 const short = { Automations: "Auto" };
 function Icon({ name }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon tab-icon">
       {ICONS[name]}
     </svg>
   );
@@ -956,6 +994,8 @@ function Today({
   modal,
   nav,
   affirm,
+  evening,
+  checkIn,
   hideSetup,
   pick,
   today,
@@ -982,6 +1022,11 @@ function Today({
     ),
     ratings = record.ratings || {},
     rated = measures.filter((x) => score(ratings[x.id])).length;
+  // Vitals the evening check-in would ask about, and what the day came to.
+  const vitals = measures.filter(active),
+    open = vitals.filter((x) => ratings[x.id] == null).length,
+    looking = evening && day === today && vitals.length > 0,
+    given = vitals.map((x) => ratings[x.id]).filter(score);
   // Commitments always list here; one that is also a habit in a stack
   // ticks in both places at once.
   const commitments = db.commitments.filter(
@@ -1002,17 +1047,46 @@ function Today({
   }
   return (
     <>
-      {db.tenets.some(active) && (
+      {looking && (
         <button
-          className="affirm-cta"
-          aria-label="Read your tenets"
-          onClick={affirm}
+          className={open ? "affirm-cta dusk" : "affirm-cta dusk read"}
+          aria-label="Evening check-in"
+          onPointerDown={getStage}
+          onClick={checkIn}
         >
           <small>
-            Affirmations · {plural(db.tenets.filter(active).length, "tenet")}
+            Evening check-in ·{" "}
+            {open
+              ? plural(open, "vital")
+              : given.length
+                ? `✓ a ${avg(given).toFixed(1)} day`
+                : "✓ done"}
           </small>
-          <b>Read your tenets</b>
-          <span>One at a time, to start the day in the right mood.</span>
+          <b>{open ? "How was today?" : "Go over it again"}</b>
+          {open > 0 && <span>One tap for each, and the light answers.</span>}
+          <i aria-hidden="true">→</i>
+        </button>
+      )}
+      {db.tenets.some(active) && (
+        <button
+          className={
+            // In the evening the check-in comes first.
+            record.read || looking ? "affirm-cta read" : "affirm-cta"
+          }
+          aria-label="Read your tenets"
+          onPointerDown={getStage}
+          onClick={() => affirm(0)}
+        >
+          <small>
+            Affirmations ·{" "}
+            {record.read
+              ? "✓ read" + (record.read > 1 ? ` ${record.read} times` : "")
+              : plural(db.tenets.filter(active).length, "tenet")}
+          </small>
+          <b>{record.read ? "Read them again" : "Read your tenets"}</b>
+          {!record.read && !looking && (
+            <span>One at a time, to start the day in the right mood.</span>
+          )}
           <i aria-hidden="true">→</i>
         </button>
       )}
@@ -1030,7 +1104,7 @@ function Today({
             <small>of {fmtMin(planned)} today</small>
           </div>
           <div className="budget-bar" aria-hidden="true">
-            <i style={{ width: ((planned - left) / planned) * 100 + "%" }} />
+            <i style={{ transform: `scaleX(${(planned - left) / planned})` }} />
           </div>
           {startBy && (
             <p>
@@ -1338,7 +1412,18 @@ function Today({
             title="Daily vitals"
             action={<button onClick={() => manage("points")}>Customize</button>}
           >
-            <p>5 means I handled it the way I wanted.</p>
+            <div className="row lead">
+              <p>5 means I handled it the way I wanted.</p>
+              {vitals.length > 0 && (
+                <button
+                  aria-label="Rate the vitals one at a time"
+                  onPointerDown={getStage}
+                  onClick={checkIn}
+                >
+                  One by one <i aria-hidden="true">→</i>
+                </button>
+              )}
+            </div>
             <div
               className={
                 measures.length && rated === measures.length
@@ -1349,7 +1434,7 @@ function Today({
               <div className="track">
                 <i
                   style={{
-                    width: (rated / (measures.length || 1)) * 100 + "%",
+                    transform: `scaleX(${rated / (measures.length || 1)})`,
                   }}
                 />
               </div>
@@ -1358,7 +1443,11 @@ function Today({
               </small>
             </div>
             {measures.map((x) => (
-              <article className="measure" key={x.id}>
+              <article
+                className="measure"
+                key={x.id}
+                data-unrated={ratings[x.id] == null || undefined}
+              >
                 <div>
                   <h3>{x.name}</h3>
                   <p>{x.detail || getTags(db, x)}</p>
@@ -1428,6 +1517,15 @@ function Today({
                   <h3>{t.name}</h3>
                   <p>{t.detail}</p>
                 </div>
+                {/* Opens the affirmations at this one. */}
+                <button
+                  className="tenet-open"
+                  aria-label={"Read " + t.name}
+                  onPointerDown={getStage}
+                  onClick={() => affirm(i + 1)}
+                >
+                  →
+                </button>
               </article>
             ))}
             {!db.tenets.some(active) && (
@@ -2004,7 +2102,7 @@ function Stacks({ db, edit, update, record, mark, modal, day }) {
             </div>
             {steps.length > 0 && (
               <div className="stack-bar" aria-hidden="true">
-                <i style={{ width: (ticked / steps.length) * 100 + "%" }} />
+                <i style={{ transform: `scaleX(${ticked / steps.length})` }} />
               </div>
             )}
             <ol className="checklist">
@@ -2225,6 +2323,7 @@ const Analysis = React.memo(function Analysis({ db, day }) {
     lines = trends(db, dates, measureList),
     // Commitments and stacks as a punch card of the period's last 5 weeks.
     card = punch(db, dates, day, { due, isDone, stackDue, stackDone }),
+    reads = readings(db, dates, day),
     keptBy = Object.fromEntries(kept.map((k) => [k.id, k])),
     punchRows = card.rows.map((r) => {
       const c = db.commitments.find((x) => x.id === r.id),
@@ -2397,7 +2496,29 @@ const Analysis = React.memo(function Analysis({ db, day }) {
           <div className="row readout-head">
             <h2>Commitments & stacks</h2>
           </div>
-          <Punch rows={punchRows} days={card.days} fmt={fmtShort} />
+          <Punch
+            rows={
+              reads
+                ? [
+                    {
+                      id: "read",
+                      name: "Tenets",
+                      color: "var(--c1)",
+                      ...reads,
+                    },
+                    ...punchRows,
+                  ]
+                : punchRows
+            }
+            days={card.days}
+            fmt={fmtShort}
+          />
+          {reads?.lift && (
+            <p className="readout-note">
+              Days you read your affirmations average {reads.lift.on.toFixed(1)}
+              ; days you didn't, {reads.lift.off.toFixed(1)}.
+            </p>
+          )}
         </div>
       )}
       <SignalAnalysis
@@ -2517,14 +2638,15 @@ function Settings({ status, db, update, replace, hue }) {
         </label>
         <p>
           With a bedtime set, Today tells you when to start so everything with a
-          time on it still fits.
+          time on it still fits. The evening check-in comes up four hours before
+          it.
         </p>
       </Panel>
       <TrackingSettings status={status} />
       <Panel title="Appearance">
         <p>
-          Random fades to a new colour gradient every 40 seconds while you use
-          ALIGN. Tap the logo to shuffle now. Current: {hue}.
+          Random fades to a new colour gradient about every 40 seconds while you
+          use ALIGN. Tap the logo to shuffle now. Current: {hue}.
         </p>
         <div className="swatches">
           {[[RANDOM], ...PALETTES].map(([name, colors]) => (
@@ -2597,6 +2719,33 @@ function load() {
   } catch {}
   return null;
 }
+// Work that nobody is waiting to see (saving, the widgets) runs once the
+// result of a tap is on screen, not before it. It never waits past the app
+// being put away.
+function useAfterPaint(work, deps) {
+  useEffect(() => {
+    let done = false,
+      timer;
+    const run = () => {
+        if (done) return;
+        done = true;
+        work();
+      },
+      away = () => document.hidden && run();
+    if (document.hidden) return run();
+    const frame = requestAnimationFrame(() => (timer = setTimeout(run)));
+    document.addEventListener("visibilitychange", away);
+    addEventListener("pagehide", run);
+    return () => {
+      done = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", away);
+      removeEventListener("pagehide", run);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
 function App() {
   const [db, set] = useState(load),
     status = useTracking(set),
@@ -2607,7 +2756,17 @@ function App() {
     [dialog, modal] = useState(null),
     [err, warn] = useState(false),
     [randomHue, setRandomHue] = useState(() => pickIndex()),
-    [affirming, setAffirming] = useState(false);
+    // Which poster the affirmations opened on, or null when closed.
+    [affirming, setAffirming] = useState(null),
+    // The day the evening check-in is open for, which it keeps even past the
+    // rollover; and whether it is time for it.
+    [checking, setChecking] = useState(null),
+    [evening, setEvening] = useState(() => !!db && isEvening(db)),
+    reading = affirming != null || checking != null,
+    closePosters = useCallback(
+      () => (setAffirming(null), setChecking(null)),
+      [],
+    );
   // The header, tab bar and title switch at once on a tap; the page body
   // follows from a background render that yields to the browser, so the
   // title's glitch starts right away instead of after the new page is built.
@@ -2623,28 +2782,69 @@ function App() {
       );
     return () => clearTimeout(id);
   }, []);
-  // On Random, drift to a new gradient every 40 seconds while the app is open.
-  const drifting = (db?.palette ?? RANDOM) === RANDOM && !!db?.motion;
+  // The posters' light and typefaces are made ready ahead of time too, so
+  // opening them is only a matter of showing them.
+  const posters = !!db?.tenets.some(active) || !!db?.points.some(active);
+  useEffect(() => {
+    if (!warm || !posters) return;
+    const later = window.requestIdleCallback || ((f) => setTimeout(f, 200)),
+      id = setTimeout(
+        () =>
+          later(() => {
+            getStage();
+            later(addFaces);
+          }),
+        600,
+      );
+    return () => clearTimeout(id);
+  }, [warm, posters]);
+  // On Random, drift to a new gradient about every 40 seconds while the app
+  // is open. Changing every colour takes the phone a moment, so it waits for
+  // a pause: never under a finger, while typing or scrolling, or while the
+  // affirmations or a sheet are up.
+  const drifting =
+    (db?.palette ?? RANDOM) === RANDOM && !!db?.motion && !reading && !dialog;
   useLivePalette(resolve(db?.palette ?? RANDOM, randomHue)[1], !!db?.motion);
   useEffect(() => {
     if (!drifting) return;
-    const id = setInterval(() => {
-      if (!document.hidden) setRandomHue((i) => pickIndex(i));
-    }, 40000);
-    return () => clearInterval(id);
+    let id,
+      last = 0;
+    const touch = () => (last = Date.now()),
+      signs = ["pointerdown", "touchmove", "wheel", "scroll", "keydown"],
+      wait = (ms) => {
+        id = setTimeout(() => {
+          const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(
+            document.activeElement?.tagName,
+          );
+          if (!document.hidden && (typing || Date.now() - last < 4000))
+            return wait(3000);
+          if (!document.hidden) setRandomHue((i) => pickIndex(i));
+          wait(40000);
+        }, ms);
+      },
+      how = { capture: true, passive: true };
+    signs.forEach((e) => addEventListener(e, touch, how));
+    wait(40000);
+    return () => {
+      clearTimeout(id);
+      signs.forEach((e) => removeEventListener(e, touch, how));
+    };
   }, [drifting]);
   useEffect(() => {
     const tick = () => {
-      if (!document.hidden) clock(dayOf());
+      if (document.hidden) return;
+      clock(dayOf());
+      setEvening(!!db && isEvening(db));
     };
+    tick();
     const id = setInterval(tick, 15000);
     document.addEventListener("visibilitychange", tick);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
-  useEffect(() => {
+  }, [db?.dayEnds]);
+  useAfterPaint(() => {
     if (!db) return;
     try {
       localStorage.setItem(key, JSON.stringify(db));
@@ -2660,15 +2860,14 @@ function App() {
     if (!db) return;
     window.alignOpen = () => {
       const what = window.AlignNative?.takeOpen?.();
-      if (what === "affirm" && db.tenets.some((t) => !t.archived))
-        setAffirming(true);
+      if (what === "affirm" && db.tenets.some(active)) setAffirming(0);
     };
     window.alignOpen();
     return () => delete window.alignOpen;
   }, [db]);
   // Keep the home-screen widget current, and apply taps made on it.
   const lastWidget = useRef(null);
-  useEffect(() => {
+  useAfterPaint(() => {
     if (!db || !window.AlignNative?.widget) return;
     const left = planItems(db, today, db.days[today] || {}).reduce(
         (t, x) => t + x.left,
@@ -2743,6 +2942,20 @@ function App() {
         manual(prev, day, { actual: r.actual, done: r.done }),
       );
     });
+  // Every tenet has gone by once more today.
+  const markRead = () =>
+    set((prev) =>
+      manual(prev, today, { read: (prev.days[today]?.read || 0) + 1 }),
+    );
+  // An answer in the evening check-in. The page under it can take its time.
+  const rate = (id, v) =>
+    startTransition(() =>
+      set((prev) =>
+        manual(prev, checking, {
+          ratings: { ...prev.days[checking]?.ratings, [id]: v },
+        }),
+      ),
+    );
   const pending = (db.rules || []).filter(
     (r) => !r.auto && evaluate(db, today, r, status).state === "Ready",
   ).length;
@@ -2759,7 +2972,12 @@ function App() {
   useEffect(() => {
     window.alignBack = () => {
       if (dialog) return (modal(null), true);
-      if (affirming) return (setAffirming(false), true);
+      // Leaves the way Finish does.
+      if (reading)
+        return (
+          dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
+          true
+        );
       if (selected) return (select(""), true);
       const prev = trail.current.pop() || (page !== "Today" && "Today");
       if (!prev) return false;
@@ -2813,7 +3031,11 @@ function App() {
   }[page];
   return (
     <div className={db.motion ? "app" : "app still"}>
-      <div className="backdrop" aria-hidden="true" />
+      <Glow
+        colors={hue[1]}
+        motion={db.motion}
+        paused={reading || db.name == null}
+      />
       <header>
         <div className="wrap row">
           <strong>
@@ -2832,6 +3054,21 @@ function App() {
               "--tab": tabs.indexOf(page === "Automations" ? "Library" : page),
             }}
           >
+            {/* The open tab's icon is drawn in the palette's colours. */}
+            <svg className="ink" aria-hidden="true">
+              <linearGradient
+                id="tab-ink"
+                gradientUnits="userSpaceOnUse"
+                x1="3"
+                y1="4"
+                x2="21"
+                y2="20"
+              >
+                <stop stopColor="var(--c1)" />
+                <stop offset=".55" stopColor="var(--c2)" />
+                <stop offset="1" stopColor="var(--c3)" />
+              </linearGradient>
+            </svg>
             {tabs.map((p) => (
               <button
                 key={p}
@@ -2860,7 +3097,24 @@ function App() {
       </header>
       <div className="strip">
         <div className="wrap row">
-          <span>{err ? "Save failed" : strip}</span>
+          {!err &&
+          page === "Today" &&
+          live.some((x) => record.ratings?.[x.id] == null) ? (
+            <button
+              className="strip-go"
+              aria-label={strip + ". Go to the next one to rate"}
+              onClick={() =>
+                document.querySelector("[data-unrated]")?.scrollIntoView({
+                  block: "center",
+                  behavior: db.motion ? "smooth" : "auto",
+                })
+              }
+            >
+              {strip} <i aria-hidden="true">↓</i>
+            </button>
+          ) : (
+            <span>{err ? "Save failed" : strip}</span>
+          )}
           <span>Hue: {hue[0]}</span>
         </div>
       </div>
@@ -2874,7 +3128,7 @@ function App() {
           <Field
             colors={hue[1]}
             motion={db.motion}
-            paused={affirming || db.name == null || !!dialog}
+            paused={reading || db.name == null || !!dialog}
           />
           <div>
             {["Library", "Settings", "Automations"].includes(page) ? (
@@ -2988,7 +3242,9 @@ function App() {
               edit,
               modal,
               nav: go,
-              affirm: () => setAffirming(true),
+              affirm: setAffirming,
+              evening,
+              checkIn: () => setChecking(day),
               hideSetup: () => update("setupHidden", true),
               pick: select,
               today,
@@ -3015,7 +3271,7 @@ function App() {
         </Keep>
       </main>
       {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}
-      {!affirming && db.name != null && (
+      {!reading && db.name != null && (
         <QuickNote
           save={(text, tone) =>
             set((prev) =>
@@ -3034,8 +3290,25 @@ function App() {
           }
         />
       )}
-      {affirming && (
-        <Affirm db={db} colors={hue[1]} close={() => setAffirming(false)} />
+      {checking != null && (
+        <Evening
+          db={db}
+          day={checking}
+          today={today}
+          colors={hue[1]}
+          rate={rate}
+          close={closePosters}
+        />
+      )}
+      {affirming != null && (
+        <Affirm
+          db={db}
+          day={today}
+          colors={hue[1]}
+          start={affirming}
+          read={markRead}
+          close={closePosters}
+        />
       )}
       {db.name == null && (
         <Welcome

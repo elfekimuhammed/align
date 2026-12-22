@@ -28,6 +28,9 @@ import {
   fmtMin,
   dayOf,
   syncTenets,
+  isEvening,
+  dayLine,
+  proof,
   stackDue,
   inStack,
 } from "./model.js";
@@ -994,4 +997,149 @@ test("a plan for today is gone the next day, which starts at 4 AM", () => {
   // 3:30 AM on the 22nd still belongs to the 21st; 4 AM starts the 22nd.
   assert.equal(dayOf(new Date("2026-12-22T03:30:00")), "2026-12-21");
   assert.equal(dayOf(new Date("2026-12-22T04:00:00")), "2026-12-22");
+});
+
+import { readings } from "./breakdown.js";
+test("reading the affirmations is kept, ticks a linked habit and shows up in Analysis", () => {
+  const day = "2026-12-19",
+    db = sample();
+  db.stacks = [
+    {
+      id: "am",
+      name: "Morning",
+      detail: "",
+      steps: [{ id: "still", name: "Be still", minutes: 5 }],
+    },
+  ];
+  db.rules = [
+    {
+      id: "link",
+      source: "read",
+      min: 1,
+      auto: true,
+      paused: false,
+      target: "still",
+    },
+  ];
+  db.days = { [day]: {} };
+  // It needs nothing from the phone.
+  assert.equal(evaluate(db, day, db.rules[0], null).state, "Waiting");
+  assert.equal(runRules(db, day, null), db);
+  const read = runRules(manual(db, day, { read: 1 }), day, null);
+  assert.ok(validate(read));
+  assert.equal(read.days[day].done.still, true);
+  assert.equal(read.days[day].actions.link.reason, "Affirmations read");
+  assert.equal(runRules(read, day, null), read);
+  assert.ok(!validate(manual(db, day, { read: -1 })));
+
+  const dates = Array.from({ length: 10 }, (_, i) => shift(day, i - 9)),
+    some = {
+      ...db,
+      days: Object.fromEntries(
+        dates.map((d, i) => [
+          d,
+          // From the third day: read, not read, read, ...
+          {
+            ratings: { [db.points[0].id]: i % 2 ? 2 : 4 },
+            ...(i > 1 && i % 2 === 0 ? { read: 1 } : {}),
+          },
+        ]),
+      ),
+    },
+    r = readings(some, dates, day);
+  assert.equal(readings(db, dates, day), null);
+  assert.deepEqual(r.lift, { on: 4, off: 2 });
+  assert.equal(r.cells.filter((c) => c === "done").length, 4);
+  // Eight days since the first; today, not read yet, is left out.
+  assert.equal(r.rate, 4 / 7);
+});
+test("a tenet's poster only brings good news from the last seven days", () => {
+  const day = "2026-12-19",
+    db = sample(),
+    t = db.tenets[0],
+    c = {
+      id: "run",
+      name: "Run",
+      target: 1,
+      unit: "times",
+      tags: [t.id],
+      week: [0, 1, 2, 3, 4, 5, 6],
+      start: "2026-01-01",
+    },
+    p = { id: "calm", name: "Calm", tags: [t.id] };
+  db.commitments = [c];
+  db.points = [p];
+  const on = (n, row, from = 0) =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [shift(day, -i - from), row]),
+    );
+  assert.equal(proof({ ...db, days: {} }, t, day), "");
+  db.days = on(9, { actual: { run: 1 } });
+  assert.equal(proof(db, t, day), "Run 7× in 7 days");
+  db.days = on(1, { actual: { run: 1 } });
+  assert.equal(proof(db, t, day), "");
+  db.days = on(4, { ratings: { calm: 5 } });
+  assert.equal(proof(db, t, day), "5.0 of 5 in 7 days");
+  db.days = {
+    ...on(4, { ratings: { calm: 3 } }),
+    ...on(4, { ratings: { calm: 2 } }, 7),
+  };
+  assert.equal(proof(db, t, day), "Up 1.0 on the week before");
+  db.days = {
+    ...on(4, { ratings: { calm: 2 } }),
+    ...on(4, { ratings: { calm: 3 } }, 7),
+  };
+  assert.equal(proof(db, t, day), "");
+  assert.equal(proof({ ...db, tenets: [] }, { id: "none" }, day), "");
+});
+
+test("the evening starts four hours before bedtime", () => {
+  const at = (h, m = 0) => new Date(2026, 5, 10, h, m);
+  assert.equal(isEvening({}, at(17, 59)), false);
+  assert.equal(isEvening({}, at(18)), true);
+  // Past midnight is still the same evening, until the day turns over.
+  assert.equal(isEvening({}, at(3, 59)), true);
+  assert.equal(isEvening({}, at(4)), false);
+  assert.equal(isEvening({ dayEnds: "23:30" }, at(19, 29)), false);
+  assert.equal(isEvening({ dayEnds: "23:30" }, at(19, 30)), true);
+  assert.equal(isEvening({ dayEnds: "01:00" }, at(20, 59)), false);
+  assert.equal(isEvening({ dayEnds: "01:00" }, at(21)), true);
+  // A bedtime after the rollover belongs to the evening before.
+  assert.equal(isEvening({ dayEnds: "05:00" }, at(12)), false);
+  assert.equal(isEvening({ dayEnds: "05:00" }, at(0)), true);
+});
+test("a day said in a line", () => {
+  const db = initial(),
+    day = dayOf(),
+    point = (id) => ({ id, name: id, tags: [] });
+  db.points = ["Calm", "Focus", "Health"].map(point);
+  db.commitments = [{ ...point("run"), target: 1 }];
+  const say = (ratings, then, actual) =>
+    dayLine(
+      {
+        ...db,
+        days: {
+          [day]: { ratings, actual },
+          [shift(day, -1)]: { ratings: then },
+        },
+      },
+      day,
+    );
+  assert.equal(
+    dayLine({ ...db, days: {} }, day),
+    "Nothing to add. Tomorrow is new.",
+  );
+  assert.equal(
+    say({ Calm: 5, Focus: 3, Health: 4 }, undefined, { run: 1 }),
+    "A 4.0 day. Calm stood out. 1 commitment kept.",
+  );
+  // Only the vitals rated on both days are compared; a skip is no rating.
+  assert.equal(
+    say({ Calm: 4, Focus: 4, Health: 0 }, { Calm: 3, Health: 5 }),
+    "A 4.0 day, 1.0 up on yesterday.",
+  );
+  assert.equal(
+    say({ Calm: 1, Focus: 2 }, { Calm: 3, Focus: 2 }),
+    "A 1.5 day, 1.0 down on yesterday. Tomorrow is new.",
+  );
 });

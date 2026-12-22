@@ -1,0 +1,155 @@
+/* Faces for the affirmation posters (posters.js, TYPES). They are added to
+   the page when the posters are first wanted, so they do not slow the
+   launch. Latin only, WOFF2 only, like fonts.css. */
+@font-face {
+  font-family: "Syne Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 800;
+  src: url(./node_modules/@fontsource-variable/syne/files/syne-latin-wght-normal.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Unbounded Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(./node_modules/@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(./node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Fraunces Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Fraunces Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./node_modules/@fontsource-variable/fraunces/files/fraunces-latin-wght-italic.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Doto Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./node_modules/@fontsource-variable/doto/files/doto-latin-wght-normal.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Bodoni Moda Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url(./node_modules/@fontsource-variable/bodoni-moda/files/bodoni-moda-latin-wght-normal.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Grenze Gotisch Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./node_modules/@fontsource-variable/grenze-gotisch/files/grenze-gotisch-latin-wght-normal.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Cormorant Variable";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url(./node_modules/@fontsource-variable/cormorant/files/cormorant-latin-wght-italic.woff2)
+    format("woff2-variations");
+}
+@font-face {
+  font-family: "Anton";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Six Caps";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/six-caps/files/six-caps-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Italiana";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/italiana/files/italiana-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Ms Madi";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/ms-madi/files/ms-madi-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Major Mono Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/major-mono-display/files/major-mono-display-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Dela Gothic One";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/dela-gothic-one/files/dela-gothic-one-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Shrikhand";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/shrikhand/files/shrikhand-latin-400-normal.woff2)
+    format("woff2");
+}
+@font-face {
+  font-family: "Monoton";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(./node_modules/@fontsource/monoton/files/monoton-latin-400-normal.woff2)
+    format("woff2");
+}

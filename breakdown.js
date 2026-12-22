@@ -240,6 +240,35 @@ export function moods(db, dates, notesOf, min = 3) {
   };
 }
 
+// The days the affirmations were read, for the punch card, and whether those
+// days were rated higher. Only days since the first reading count, today not
+// until it is read, and a day without is never a miss. null if never read.
+export function readings(db, dates, day, min = 3, span = 35) {
+  const read = (d) => db.days[d]?.read > 0,
+    first = Object.keys(db.days).filter(read).sort()[0];
+  if (!first || first > day) return null;
+  const since = dates.filter((d) => d >= first && (d !== day || read(d))),
+    lift = { on: [], off: [] };
+  for (const d of since) {
+    const rs = Object.values(db.days[d]?.ratings || {}).filter(
+      (v) => Number.isInteger(v) && v >= 1 && v <= 5,
+    );
+    if (rs.length)
+      lift[read(d) ? "on" : "off"].push(
+        rs.reduce((t, x) => t + x, 0) / rs.length,
+      );
+  }
+  const mean = (a) => a.reduce((t, x) => t + x, 0) / a.length;
+  return {
+    cells: dates.slice(-span).map((d) => (read(d) ? "done" : "rest")),
+    rate: since.length ? since.filter(read).length / since.length : null,
+    lift:
+      lift.on.length >= min && lift.off.length >= min
+        ? { on: mean(lift.on), off: mean(lift.off) }
+        : null,
+  };
+}
+
 // Trend lines for measures: one smoothed series per measure over `dates`,
 // starting at the first rated day. Each point is a centred moving average
 // over about a quarter of the span (raw values under ten days), so the

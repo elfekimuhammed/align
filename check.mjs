@@ -40,6 +40,25 @@ try {
       ),
   );
   await page.getByRole("heading", { name: "Welcome, Alex." }).waitFor();
+  // The header waiting in index.html for the script is the one the app draws,
+  // so nothing jumps at launch.
+  const [waiting, drawn] = await page.evaluate(async () => {
+    const path = (root) => {
+        const out = [root.querySelector("header strong").textContent.trim()];
+        for (
+          let e = root.querySelector(".brand img");
+          e.id !== "root";
+          e = e.parentElement
+        )
+          out.push(e.tagName + "." + e.className);
+        return out.join(" ");
+      },
+      html = await (await fetch("/")).text();
+    return [new DOMParser().parseFromString(html, "text/html"), document].map(
+      path,
+    );
+  });
+  assert.equal(waiting, drawn);
   await click("Read your tenets");
   const dialog = page.getByRole("dialog", { name: "Affirmations" });
   await click("Begin");
@@ -52,8 +71,48 @@ try {
   await dialog.getByText(/Round 2/).waitFor();
   await click("Finish");
   await dialog.waitFor({ state: "detached" });
+  // Reading them all is kept with the day, and a tenet opens its own poster.
+  await page.getByText("✓ read").waitFor();
+  await click("Read Ambition");
+  await dialog.getByText(/^Tenet 02/).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await dialog.getByText(/^Tenet 01/).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
   await click("Stress 5");
   await click("Mood Skip");
+  // One at a time: starts at the first vital still open, moves on by itself,
+  // and what was given stays if you stop halfway.
+  await click("Rate the vitals one at a time");
+  const evening = page.getByRole("dialog", { name: "Evening check-in" });
+  await evening.getByRole("group", { name: "Rate Drive" }).waitFor();
+  await evening.getByRole("button", { name: "Drive 4" }).click();
+  await evening.getByRole("group", { name: "Rate Discipline" }).waitFor();
+  await page.keyboard.press("2");
+  await evening.getByRole("group", { name: "Rate Health" }).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(
+    await evening
+      .getByRole("button", { name: "Discipline 2" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  // Moving on past one that is rated leaves its rating alone.
+  await evening.getByRole("button", { name: "Next" }).click();
+  await evening.getByRole("group", { name: "Rate Health" }).waitFor();
+  await evening.getByRole("button", { name: "Finish" }).click();
+  await evening.waitFor({ state: "detached" });
+  assert.equal(
+    await page.getByLabel("Drive 4").getAttribute("aria-pressed"),
+    "true",
+  );
+  assert.equal(
+    await page.getByLabel("Discipline 2").getAttribute("aria-pressed"),
+    "true",
+  );
+  // Tapping a number again clears it.
+  await click("Drive 4");
+  await click("Discipline 2");
   await click("Library");
   // Wait for the page switch to finish: Today's setup card also has a
   // "New tenet" button until it is hidden.

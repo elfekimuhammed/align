@@ -171,6 +171,7 @@ export function validate(db) {
             (record(o) &&
               Object.values(o).every((n) => Number.isSafeInteger(n) && n >= 0)),
         ) &&
+        (v.read == null || (Number.isSafeInteger(v.read) && v.read >= 0)) &&
         typeof (v.note ?? "") === "string" &&
         (v.notes == null ||
           (Array.isArray(v.notes) &&
@@ -426,6 +427,80 @@ export function weekCount(db, c, day) {
   for (let i = 0; i < 7; i++)
     if (isDone(c, db.days[shift(start, i)]?.actual?.[c.id])) n++;
   return n;
+}
+// What the last seven days say for a tenet, as a short line for its poster:
+// how often it was kept, or how it was rated. Only good news; otherwise "".
+export function proof(db, tenet, day) {
+  const days = Array.from({ length: 14 }, (_, i) => db.days[shift(day, -i)]),
+    mine = (x) => !x.archived && x.tags.includes(tenet.id),
+    kept = db.commitments
+      .filter(mine)
+      .map((c) => [
+        c.name,
+        days.slice(0, 7).filter((d) => isDone(c, d?.actual?.[c.id])).length,
+      ])
+      .filter(([, n]) => n),
+    times = kept.reduce((t, [, n]) => t + n, 0);
+  if (times > 1)
+    return (
+      (kept.length > 1 ? "Kept " : kept[0][0] + " ") + times + "× in 7 days"
+    );
+  const points = db.points.filter(mine),
+    mean = (span) =>
+      span.flatMap((d) => points.map((p) => d?.ratings?.[p.id])).filter(score),
+    now = mean(days.slice(0, 7)),
+    then = mean(days.slice(7));
+  if (now.length < 3) return "";
+  if (avg(now) >= 4) return avg(now).toFixed(1) + " of 5 in 7 days";
+  const up = then.length < 3 ? 0 : avg(now) - avg(then);
+  return up >= 0.2 ? "Up " + up.toFixed(1) + " on the week before" : "";
+}
+// Whether it is time to look back on the day: from four hours before it ends
+// (bedtime, in Settings; ten at night if none is set) until the next starts.
+export function isEvening(db, now = new Date()) {
+  const mins = now.getHours() * 60 + now.getMinutes(),
+    // Minutes since the day turned over.
+    since = (m) => (m - ROLLOVER * 60 + 1440) % 1440,
+    [h, m] = (db.dayEnds || "22:00").split(":").map(Number),
+    end = since(h * 60 + m);
+  // A bedtime just past the rollover closes the day before it.
+  return since(mins) >= (end < 240 ? 1440 : end) - 240;
+}
+// A day in a line, once it has been rated: its average, against yesterday's,
+// what stood out and how much was kept.
+export function dayLine(db, day) {
+  const live = db.points.filter((p) => !p.archived),
+    of = (d) => (p) => db.days[d]?.ratings?.[p.id],
+    now = of(day),
+    rated = live.filter((p) => score(now(p))),
+    row = db.days[day] || {},
+    kept = db.commitments.filter(
+      (c) => !c.archived && isDone(c, row.actual?.[c.id]),
+    ).length,
+    said = [];
+  if (rated.length) {
+    const mean = avg(rated.map(now)),
+      // Like with like: only the vitals rated on both days.
+      then = of(shift(day, -1)),
+      both = rated.filter((p) => score(then(p))),
+      by = both.length ? avg(both.map(now)) - avg(both.map(then)) : 0,
+      best = Math.max(...rated.map(now)),
+      top = rated.filter((p) => now(p) === best).map((p) => p.name);
+    said.push(
+      `A ${mean.toFixed(1)} day` +
+        (Math.abs(by) < 0.05
+          ? ""
+          : `, ${Math.abs(by).toFixed(1)} ${by > 0 ? "up" : "down"} on ` +
+            (day === dayOf() ? "yesterday" : "the day before")) +
+        ".",
+    );
+    if (mean < 2.5) said.push("Tomorrow is new.");
+    else if (top.length <= 2 && top.length < rated.length)
+      said.push(top.join(" and ") + " stood out.");
+  }
+  if (kept)
+    said.push(kept + (kept === 1 ? " commitment" : " commitments") + " kept.");
+  return said.join(" ") || "Nothing to add. Tomorrow is new.";
 }
 // Where a weekly quota stands on a day: done this week (today included),
 // still to do, the days left in the week counting today, and whether today

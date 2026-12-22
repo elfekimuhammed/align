@@ -258,7 +258,9 @@ export function SignalAnalysis({ dates, db, rows }) {
     higher = paired.filter((p) => p.x >= median);
   return (
     <section>
-      <h2>Phone patterns</h2>
+      <div className="row">
+        <h2>Phone patterns</h2>
+      </div>
       <label>
         Signal
         <select value={metric} onChange={(e) => select(e.target.value)}>
