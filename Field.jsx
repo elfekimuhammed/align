@@ -89,10 +89,9 @@ function program(scope) {
   }
   function draw(now) {
     if (on && !still) frame = raf(draw);
-    // While the palette fades, draw at a lower rate so the page's own
-    // crossfade has the graphics chip to itself.
-    const fading = now - t0 < FADE + 800;
-    if (now - last < (fading ? 48 : 32)) return;
+    // The dots move a few pixels a second: twenty frames show all of it, and
+    // each one has the phone draw the whole page again.
+    if (now - last < 48) return;
     last = now;
     if (!width || !to) return;
     const t = still ? 8 : now / 1000;

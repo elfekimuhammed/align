@@ -235,13 +235,19 @@ const clockAt = (hhmm, minus = 0) => {
 };
 const fmtClock = (d) =>
   d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-const display = (d) =>
-  new Date(d + "T12:00:00").toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+const DAYS = "Sunday Monday Tuesday Wednesday Thursday Friday Saturday".split(
+    " ",
+  ),
+  MONTHS =
+    "January February March April May June July August September October November December".split(
+      " ",
+    );
+// "Tuesday, December 22, 2026". Written out here because the phone's own date
+// formatter takes a moment to load, which would hold up the first screen.
+const display = (d) => {
+  const at = new Date(d + "T12:00:00");
+  return `${DAYS[at.getDay()]}, ${MONTHS[at.getMonth()]} ${at.getDate()}, ${at.getFullYear()}`;
+};
 const getTags = (db, x) =>
   db.tenets
     .filter((t) => !t.archived && x.tags.includes(t.id))

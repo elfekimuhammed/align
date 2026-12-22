@@ -40,6 +40,25 @@ try {
       ),
   );
   await page.getByRole("heading", { name: "Welcome, Alex." }).waitFor();
+  // The header waiting in index.html for the script is the one the app draws,
+  // so nothing jumps at launch.
+  const [waiting, drawn] = await page.evaluate(async () => {
+    const path = (root) => {
+        const out = [root.querySelector("header strong").textContent.trim()];
+        for (
+          let e = root.querySelector(".brand img");
+          e.id !== "root";
+          e = e.parentElement
+        )
+          out.push(e.tagName + "." + e.className);
+        return out.join(" ");
+      },
+      html = await (await fetch("/")).text();
+    return [new DOMParser().parseFromString(html, "text/html"), document].map(
+      path,
+    );
+  });
+  assert.equal(waiting, drawn);
   await click("Read your tenets");
   const dialog = page.getByRole("dialog", { name: "Affirmations" });
   await click("Begin");

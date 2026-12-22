@@ -1,7 +1,6 @@
 // What each affirmation poster looks like: where its words sit, the shape of
 // its light, its typeface, how its letters arrive, and its colours.
 import { rgb, rng } from "./Light";
-import faces from "./posters.css?inline";
 
 // ---------- text ----------
 
@@ -169,14 +168,13 @@ export const TYPES = {
   },
 };
 
-// The poster faces go on the page when they are first wanted, not at launch.
-let added = false;
+// The poster faces wait in the page (index.html), and count only once they are
+// first wanted, not at launch.
 export function addFaces() {
-  if (added) return;
-  added = true;
-  const el = document.createElement("style");
-  el.textContent = faces;
-  document.head.append(el);
+  const faces = document.getElementById("faces");
+  if (!faces) return;
+  document.head.append(faces.content);
+  faces.remove();
 }
 const font = (t, px = 100) =>
   `${t.s || "normal"} ${t.w} ${px}px "${t.f}", sans-serif`;

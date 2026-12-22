@@ -7,7 +7,7 @@ import { hand, rgb } from "./Field";
 // They used to be two layers, each larger than the screen, that the graphics
 // chip put together again 60 to 120 times a second for as long as the app was
 // open, under everything else it had to draw. Now a worker draws them an
-// eighth of the size, twelve times a second, and the browser stretches the
+// eighth of the size, eight times a second, and the browser stretches the
 // result: soft light looks the same, and between those frames the chip is
 // free for scrolling and taps.
 
@@ -16,7 +16,10 @@ const SMALL = 8;
 // Self-contained, like Field's: its source text is what runs in the worker.
 function program(scope) {
   const FADE = 2400,
-    EVERY = 80;
+    // Between frames: eight a second is plenty for light this soft and slow,
+    // more while one palette turns into the next.
+    EVERY = 125,
+    FADING = 80;
   let ctx,
     w = 0,
     h = 0,
@@ -107,7 +110,8 @@ function program(scope) {
     g.addColorStop(1, "#000");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    if (on && (!still || now - t0 < FADE)) timer = setTimeout(draw, EVERY);
+    if (on && (!still || now - t0 < FADE))
+      timer = setTimeout(draw, now - t0 < FADE ? FADING : EVERY);
   }
   return function receive(m) {
     if (m.canvas) ctx = m.canvas.getContext("2d");
