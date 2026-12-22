@@ -261,57 +261,81 @@ const fedBy = (db, m) =>
   db.commitments.filter((c) => active(c) && (c.feeds || []).includes(m.id));
 const plural = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
 const buzz = () => navigator.vibrate?.(12);
+// The tabs, each a few thin lines like the posters' and one point of light
+// (.light), which is lit on the open tab: the sun coming up over water, a
+// thought rising from an open book, the top stone of a cairn, the latest point
+// of a wave, the knobs of two sliders. The parts marked m move into place as
+// the tab opens (style.css, "the tabs").
 const ICONS = {
   Today: (
     <>
-      <rect x="5" y="5" width="14" height="14" />
-      <path d="M12 1v4M12 19v4M1 12h4M19 12h4" />
-      <rect
-        x="10"
-        y="10"
-        width="4"
-        height="4"
-        fill="currentColor"
-        stroke="none"
-      />
+      <path className="m rise light" d="M5.8 12.9a6.2 6.2 0 0 1 12.4 0z" />
+      <path d="M1.8 12.9h20.4" />
+      <path className="m ebb" d="M6 16.6h12" />
+      <path className="m ebb faint" style={{ "--i": 1 }} d="M9.6 20.2h4.8" />
     </>
   ),
   Library: (
     <>
-      <rect x="3" y="3" width="5" height="18" />
-      <rect x="10" y="3" width="5" height="18" />
-      <path d="M17.6 4.4l3.6 1-3.9 15-3.6-1" />
+      <path
+        className="m open"
+        d="M12 11.2C9.6 9.3 6 8.5 2.2 9v10.4c3.8-.5 7.4.3 9.8 2.2z"
+      />
+      <path
+        className="m open"
+        d="M12 11.2c2.4-1.9 6-2.7 9.8-2.2v10.4c-3.8-.5-7.4.3-9.8 2.2z"
+      />
+      <circle className="m lift light" cx="12" cy="4.6" r="2.4" />
     </>
   ),
   Stacks: (
     <>
-      <rect x="2" y="2" width="12" height="6" />
-      <rect x="6" y="9" width="12" height="6" />
-      <rect x="10" y="16" width="12" height="6" />
+      <ellipse className="m drop" cx="12" cy="18.6" rx="9.4" ry="3" />
+      <ellipse
+        className="m drop"
+        style={{ "--i": 1 }}
+        cx="12.6"
+        cy="12.5"
+        rx="6.2"
+        ry="2.7"
+      />
+      <ellipse
+        className="m drop light"
+        style={{ "--i": 2 }}
+        cx="11.2"
+        cy="6.7"
+        rx="3.9"
+        ry="2.6"
+      />
     </>
   ),
-  Automations: <path d="M13 2L4 14h7l-1 8 9-12h-7z" />,
   Analysis: (
     <>
-      <path d="M2 21h20" />
-      <rect x="4" y="12" width="4" height="6" />
-      <rect x="10" y="7" width="4" height="11" />
-      <rect x="16" y="3" width="4" height="15" />
+      <path
+        className="m swell"
+        d="M1.8 19.2c3.8 0 4-12.2 7.6-12.2 3.4 0 3.2 8.4 6 8.4 2 0 2.7-2.6 3.3-5.6"
+      />
+      <circle className="m pop light" cx="19.3" cy="6.6" r="2.6" />
     </>
   ),
   Settings: (
     <>
-      <path d="M2 6h20M2 12h20M2 18h20" />
-      <rect x="5" y="3" width="4" height="6" className="knob" />
-      <rect x="14" y="9" width="4" height="6" className="knob" />
-      <rect x="8" y="15" width="4" height="6" className="knob" />
+      <path d="M1.8 7.4h20.4M1.8 16.6h20.4" />
+      <circle className="m slip light" cx="15.6" cy="7.4" r="3" />
+      <circle
+        className="m slip light"
+        style={{ "--i": 1 }}
+        cx="8.4"
+        cy="16.6"
+        r="3"
+      />
     </>
   ),
 };
 const short = { Automations: "Auto" };
 function Icon({ name }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon tab-icon">
       {ICONS[name]}
     </svg>
   );
@@ -3030,6 +3054,21 @@ function App() {
               "--tab": tabs.indexOf(page === "Automations" ? "Library" : page),
             }}
           >
+            {/* The open tab's icon is drawn in the palette's colours. */}
+            <svg className="ink" aria-hidden="true">
+              <linearGradient
+                id="tab-ink"
+                gradientUnits="userSpaceOnUse"
+                x1="3"
+                y1="4"
+                x2="21"
+                y2="20"
+              >
+                <stop stopColor="var(--c1)" />
+                <stop offset=".55" stopColor="var(--c2)" />
+                <stop offset="1" stopColor="var(--c3)" />
+              </linearGradient>
+            </svg>
             {tabs.map((p) => (
               <button
                 key={p}

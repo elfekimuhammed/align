@@ -269,8 +269,123 @@ nav .short {
   stroke-linecap: square;
   stroke-linejoin: miter;
 }
-.icon .knob {
+/* ---------- the tabs ---------- */
+.ink {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.tab-icon {
+  width: 20px;
+  height: 20px;
+  overflow: visible;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab-icon .faint {
+  opacity: 0.5;
+}
+/* The point of light hides the lines behind it. */
+.tab-icon .light {
   fill: var(--bg);
+}
+nav [aria-current] .tab-icon {
+  stroke: url(#tab-ink);
+}
+nav [aria-current] .light {
+  fill: url(#tab-ink);
+  filter: drop-shadow(0 0 4px var(--c1));
+}
+/* A press shows in the icon, not as a box of colour over the tab. */
+nav button {
+  -webkit-tap-highlight-color: transparent;
+}
+.tab-icon {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+nav button:active .tab-icon {
+  transform: scale(0.86);
+}
+/* As a tab opens, the parts of its icon move into place. */
+.tab-icon .m {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+nav [aria-current] .m {
+  animation: 0.6s calc(var(--i, 0) * 80ms) cubic-bezier(0.2, 1.1, 0.3, 1)
+    backwards;
+}
+nav [aria-current] .rise {
+  animation-name: tab-rise;
+}
+nav [aria-current] .open {
+  animation-name: tab-open;
+}
+.tab-icon .open {
+  transform-box: view-box;
+}
+nav [aria-current] .drop {
+  animation-name: tab-drop;
+}
+nav [aria-current] .swell {
+  transform-origin: bottom;
+  animation-name: tab-swell;
+}
+nav [aria-current] .pop {
+  animation-name: tab-pop;
+  animation-delay: 0.22s;
+}
+nav [aria-current] .slip {
+  animation-name: tab-slip;
+  --from: calc(6px - var(--i, 0) * 12px);
+}
+nav [aria-current] .ebb {
+  animation-name: tab-open;
+}
+nav [aria-current] .lift {
+  animation-name: tab-lift;
+}
+/* The sun comes up out of the water line: it grows from its foot. */
+nav [aria-current] .rise {
+  transform-origin: bottom;
+}
+@keyframes tab-rise {
+  from {
+    transform: scale(0.7, 0);
+  }
+}
+@keyframes tab-lift {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.4);
+  }
+}
+@keyframes tab-open {
+  from {
+    transform: scaleX(0.15);
+  }
+}
+@keyframes tab-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+@keyframes tab-swell {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes tab-pop {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes tab-slip {
+  from {
+    transform: translateX(var(--from));
+  }
 }
 
 /* ---------- controls ---------- */
@@ -929,8 +1044,8 @@ form .row label {
     margin-top: -1px;
   }
   nav .icon {
-    width: 22px;
-    height: 22px;
+    width: 25px;
+    height: 25px;
   }
   .node {
     width: 95%;
@@ -1795,31 +1910,39 @@ form .row label {
     text-shadow: none;
   }
 }
-/* the bottom tab bar's marker glides to the active tab */
+/* the bottom tab bar's light glides to the active tab: a short bright line
+   along the top edge, and the pool it throws on the tab under it */
 @media (max-width: 840px) {
+  nav::before,
   nav::after {
     content: "";
     position: absolute;
-    top: -1px;
+    top: 0;
     left: 0;
-    transform: translateX(calc(var(--tab, 0) * 100%));
     width: 20%;
+    pointer-events: none;
+    transform: translateX(calc(var(--tab, 0) * 100%));
+    transition: transform 0.42s cubic-bezier(0.3, 1.15, 0.4, 1);
+  }
+  nav::before {
+    height: 68px;
+    background: radial-gradient(
+      50% 92% at 50% 0,
+      color-mix(in srgb, var(--c1) 26%, transparent),
+      color-mix(in srgb, var(--c1) 9%, transparent) 48%,
+      transparent
+    );
+  }
+  nav::after {
+    top: -1px;
     height: 2px;
-    background: var(--grad);
-    background-size: 300% 100%;
-    box-shadow: 0 0 12px var(--c1);
-    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    background: linear-gradient(90deg, var(--c1), var(--c2)) center / 34px 100%
+      no-repeat;
+    filter: drop-shadow(0 1px 5px var(--c1));
   }
   nav [aria-current] {
     border-top-color: transparent;
-  }
-  nav [aria-current] .icon {
-    animation: hop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-}
-@keyframes hop {
-  40% {
-    transform: translateY(-4px) scale(1.12);
+    color: var(--ink);
   }
 }
 /* Done: a light sweeps the row, a ring pops off the chip */
