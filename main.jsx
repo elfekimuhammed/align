@@ -1,5 +1,6 @@
 import logo from "./align.svg?inline";
 import Automations from "./Automations";
+import { AutoBackup, seal, useAutoBackup } from "./Backup";
 import { manual, runRules, evaluate } from "./rules";
 import {
   useTracking,
@@ -2679,10 +2680,11 @@ function Settings({ status, db, update, replace, hue }) {
       <DoneLog db={db} />
       <Panel title="Your data">
         <p>
-          Saved only on this device. Export a private backup before
-          uninstalling, clearing storage or switching devices.
+          Saved only on this device. Keep a copy before uninstalling, clearing
+          storage or switching devices.
         </p>
-        <button className="primary" onClick={backup}>
+        <AutoBackup />
+        <button className="chip" onClick={backup}>
           Export backup
         </button>
         <label className="file">
@@ -2853,6 +2855,8 @@ function App() {
       warn(true);
     }
   }, [db]);
+  // After the save above, so a copy never holds less than the phone does.
+  const unsafe = useAutoBackup(db);
   // A widget can open the app straight into the affirmations: the app asks
   // Android for the request once it is ready, and again when a widget is
   // tapped while it is open.
@@ -3124,6 +3128,12 @@ function App() {
             Storage full. Export a backup now. Changes may be lost.
           </p>
         )}
+        {unsafe && page !== "Settings" && (
+          <p role="alert" className="row">
+            Automatic backup is not working.
+            <button onClick={() => go("Settings")}>Fix it</button>
+          </p>
+        )}
         <div className="hero">
           <Field
             colors={hue[1]}
@@ -3265,7 +3275,8 @@ function App() {
             status={status}
             db={db}
             update={update}
-            replace={set}
+            // What is there now is kept in its own copy first.
+            replace={(next) => (seal(db), set(next))}
             hue={hue[0]}
           />
         </Keep>

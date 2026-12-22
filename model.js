@@ -56,6 +56,11 @@ export function initial() {
     motion: true,
   };
 }
+// Whether there is anything a backup would save.
+export const worthKeeping = (db) =>
+  !!db &&
+  (["tenets", "points", "commitments", "stacks"].some((k) => db[k].length) ||
+    Object.keys(db.days).length > 0);
 export function validate(db) {
   const ids = new Set();
   function item(x) {

@@ -4667,3 +4667,28 @@ section > .row:first-child + article {
   color: #ff7fa8;
   background: color-mix(in srgb, #ff7fa8 10%, transparent);
 }
+
+/* ---------- automatic backup ---------- */
+.backup-start {
+  display: block;
+  margin: 4px 0 18px;
+}
+.backup {
+  margin: 4px 0 18px;
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-left: 3px solid var(--c1);
+}
+.backup p {
+  margin: 6px 0 14px;
+}
+.backup .row {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.backup.failed {
+  border-left-color: #ffb3c0;
+}
+.backup.failed b {
+  color: #ffb3c0;
+}
