@@ -30,6 +30,7 @@ import {
   syncTenets,
   isEvening,
   dayLine,
+  worthKeeping,
   proof,
   stackDue,
   inStack,
@@ -1142,4 +1143,15 @@ test("a day said in a line", () => {
     say({ Calm: 1, Focus: 2 }, { Calm: 3, Focus: 2 }),
     "A 1.5 day, 1.0 down on yesterday. Tomorrow is new.",
   );
+});
+
+test("a backup is only worth making once there is something in it", () => {
+  assert.equal(worthKeeping(null), false);
+  assert.equal(worthKeeping(initial()), false);
+  assert.equal(worthKeeping({ ...initial(), name: "Alex" }), false);
+  assert.equal(
+    worthKeeping({ ...initial(), days: { "2026-01-01": { note: "x" } } }),
+    true,
+  );
+  assert.equal(worthKeeping({ ...initial(), tenets: [{ id: "a" }] }), true);
 });

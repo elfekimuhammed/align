@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.net.Uri;
 import android.webkit.*;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.widget.Toast;
 import java.io.*;
@@ -65,6 +66,8 @@ public class MainActivity extends Activity {
                 if (picker != null) picker.onReceiveValue(null);
                 picker = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
+                Uri copies = Backup.start(MainActivity.this);
+                if (copies != null) intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, copies);
                 startActivityForResult(intent, 1);
                 return true;
             }
@@ -125,7 +128,42 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void tellBackup() {
+        final String state = Backup.state(this);
+        runOnUiThread(() -> {
+            if (!isDestroyed()) web.evaluateJavascript("window.receiveBackup?.(" + state + ")", null);
+        });
+    }
+
     public class Bridge {
+        @JavascriptInterface public String backupState() {
+            return Backup.state(MainActivity.this);
+        }
+
+        @JavascriptInterface public void backupFolder() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 3);
+                } catch (ActivityNotFoundException e) {
+                    message("This phone has no folder picker.");
+                }
+            });
+        }
+
+        @JavascriptInterface public void backupStop() {
+            Backup.worker.execute(() -> {
+                Backup.stop(getApplicationContext());
+                tellBackup();
+            });
+        }
+
+        @JavascriptInterface public void backupCopy(final String json, final String day, final boolean seal) {
+            Backup.worker.execute(() -> {
+                Backup.copy(getApplicationContext(), json, day, seal);
+                tellBackup();
+            });
+        }
+
         // The page asks once it is ready; each request is handed over once.
         @JavascriptInterface public String takeOpen() {
             String p = pending;
@@ -215,6 +253,16 @@ public class MainActivity extends Activity {
         if (code == 1 && picker != null) {
             picker.onReceiveValue(uri == null ? null : new Uri[]{uri});
             picker = null;
+        }
+        if (code == 3 && uri != null) {
+            Backup.worker.execute(() -> {
+                try {
+                    Backup.choose(getApplicationContext(), uri);
+                } catch (RuntimeException e) {
+                    runOnUiThread(() -> message("ALIGN can't save in that folder. Pick another one."));
+                }
+                tellBackup();
+            });
         }
         if (code == 2 && uri != null) {
             try {

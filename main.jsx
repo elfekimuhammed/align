@@ -1,5 +1,6 @@
 import logo from "./align.svg?inline";
 import Automations from "./Automations";
+import { AutoBackup, seal, useAutoBackup } from "./Backup";
 import { manual, runRules, evaluate } from "./rules";
 import {
   useTracking,
@@ -11,6 +12,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useLayoutEffect,
   useRef,
   useDeferredValue,
   startTransition,
@@ -388,6 +390,51 @@ function Setup({ db, edit, nav, hide }) {
     </Panel>
   );
 }
+// When something leaves a list or joins it, what is around it slides to its
+// new place instead of jumping. Call glide() just before the change; only
+// transforms move, and only for what is on screen.
+function useGlide(on) {
+  const box = useRef(null),
+    before = useRef(null),
+    places = () =>
+      new Map(
+        [
+          ...(box.current?.querySelectorAll(
+            ":scope > * > *, .cgroup, .commit",
+          ) || []),
+        ].map((el) => [el, el.getBoundingClientRect().top]),
+      );
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = null;
+    if (!was) return;
+    const now = places(),
+      moved = new Map();
+    for (const [el, top] of now)
+      if (was.has(el)) moved.set(el, was.get(el) - top);
+    for (const [el, by] of moved) {
+      // Less what the panel around it already moves it by.
+      const outer = el.parentElement.closest(".cgroup, section, .tray"),
+        rest = by - (moved.get(outer) || 0),
+        top = now.get(el);
+      if (Math.abs(rest) < 1 || Math.min(top, top + by) > innerHeight) continue;
+      const run = el.animate(
+        { transform: [`translateY(${rest}px)`, "none"] },
+        { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+      );
+      // Rows on the move keep inside their panel.
+      const panel = outer?.closest("section");
+      if (!panel) continue;
+      panel.style.clipPath = "inset(-1px)";
+      run.onfinish = run.oncancel = () => (panel.style.clipPath = "");
+    }
+  });
+  const glide = () => {
+    if (on && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      before.current = places();
+  };
+  return [box, glide];
+}
 function Panel({ title, action, children }) {
   return (
     <section>
@@ -399,20 +446,56 @@ function Panel({ title, action, children }) {
     </section>
   );
 }
+// A sheet, open while it has something to show. It stays mounted a moment
+// after that, to leave the way it came.
 function Modal({ close, children }) {
-  const ref = useRef();
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
+  const open = !!children,
+    [there, setThere] = useState(open),
+    last = useRef(null),
+    // Every opening starts afresh, even while the last one is still leaving.
+    [opening, count] = useState(0),
+    [was, setWas] = useState(open),
+    ref = useRef();
+  if (open !== was) {
+    setWas(open);
+    if (open) count(opening + 1);
+  }
+  if (open) last.current = children;
+  if (open && !there) setThere(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open) {
+      if (!el.open) el.showModal();
+      return;
+    }
+    el.close();
+    // With motion off there is nothing to wait for.
+    const out = el.getAnimations().find((a) => a.animationName);
+    if (!out) return setThere(false);
+    let back = false;
+    out.finished.then(
+      () => back || setThere(false),
+      () => {},
+    );
+    return () => {
+      back = true;
+    };
+  }, [open, there]);
+  if (!there) return null;
   return (
     <dialog
       ref={ref}
+      className={open ? undefined : "leaving"}
+      aria-hidden={!open || undefined}
       onCancel={close}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
     >
-      <div className="sheet">{children}</div>
+      <div className="sheet" key={opening}>
+        {open ? children : last.current}
+      </div>
     </dialog>
   );
 }
@@ -881,8 +964,8 @@ function Library({ db, update, edit, type, setType }) {
           </article>
         ))}
       </div>
-      {shown && (
-        <Modal close={() => setOpen(null)}>
+      <Modal close={() => setOpen(null)}>
+        {shown && (
           <div className="lib-sheet">
             <small className="kicker">{labels[type]}</small>
             <h2>{shown.name}</h2>
@@ -916,8 +999,8 @@ function Library({ db, update, edit, type, setType }) {
               </button>
             </div>
           </div>
-        </Modal>
-      )}
+        )}
+      </Modal>
       {items.some((x) => x.archived) && (
         <details>
           <summary>Archived</summary>
@@ -1000,7 +1083,8 @@ function Today({
   pick,
   today,
 }) {
-  const [just, flash] = useState(null);
+  const [just, flash] = useState(null),
+    [column, glide] = useGlide(db.motion);
   const [wave, setWave] = useState(null);
   const flashTimer = useRef();
   useEffect(() => () => clearTimeout(flashTimer.current), []);
@@ -1012,10 +1096,16 @@ function Today({
   // Done taps get a short flash and a buzz; undo stays quiet.
   const celebrate = (id, done) => {
     clearTimeout(flashTimer.current);
-    if (!done) return flash(null);
+    if (!done) {
+      glide();
+      return flash(null);
+    }
     buzz();
     flash(id);
-    flashTimer.current = setTimeout(() => flash(null), 600);
+    flashTimer.current = setTimeout(() => {
+      glide();
+      flash(null);
+    }, 600);
   };
   const measures = db.points.filter(
       (x) => active(x) || record.ratings?.[x.id] != null,
@@ -1118,7 +1208,7 @@ function Today({
           )}
         </div>
       )}
-      <div className="grid">
+      <div className="grid" ref={column}>
         <div>
           {(() => {
             // Done items step aside into the tray, once their flash is over.
@@ -1256,9 +1346,10 @@ function Today({
                   aria-label={
                     (on ? "Not today: " : "Plan for today: ") + c.name
                   }
-                  onClick={() =>
-                    put("plan", c.id, on === w.must ? !on : undefined)
-                  }
+                  onClick={() => {
+                    glide();
+                    put("plan", c.id, on === w.must ? !on : undefined);
+                  }}
                 >
                   <i aria-hidden="true" />
                   {on
@@ -1576,8 +1667,8 @@ function QuickNote({ save }) {
           ✓ Saved to today's notes
         </div>
       )}
-      {open && (
-        <Modal close={() => setOpen(false)}>
+      <Modal close={() => setOpen(false)}>
+        {open && (
           <form className="qn" onSubmit={submit}>
             <small className="kicker">Quick note · today</small>
             <textarea
@@ -1610,8 +1701,8 @@ function QuickNote({ save }) {
               </button>
             </div>
           </form>
-        </Modal>
-      )}
+        )}
+      </Modal>
     </>
   );
 }
@@ -2679,10 +2770,11 @@ function Settings({ status, db, update, replace, hue }) {
       <DoneLog db={db} />
       <Panel title="Your data">
         <p>
-          Saved only on this device. Export a private backup before
-          uninstalling, clearing storage or switching devices.
+          Saved only on this device. Keep a copy before uninstalling, clearing
+          storage or switching devices.
         </p>
-        <button className="primary" onClick={backup}>
+        <AutoBackup />
+        <button className="chip" onClick={backup}>
           Export backup
         </button>
         <label className="file">
@@ -2752,6 +2844,7 @@ function App() {
     [page, nav] = useState("Today"),
     [type, setType] = useState("tenets"),
     [selected, select] = useState(""),
+    [turned, setTurned] = useState(0),
     [today, clock] = useState(() => dayOf()),
     [dialog, modal] = useState(null),
     [err, warn] = useState(false),
@@ -2853,6 +2946,8 @@ function App() {
       warn(true);
     }
   }, [db]);
+  // After the save above, so a copy never holds less than the phone does.
+  const unsafe = useAutoBackup(db);
   // A widget can open the app straight into the affirmations: the app asks
   // Android for the request once it is ready, and again when a widget is
   // tapped while it is open.
@@ -2961,7 +3056,14 @@ function App() {
   ).length;
   // Tabs visited, so Android's Back steps back through them before leaving.
   const trail = useRef([]);
+  // To another day, which comes in from the side it lies on.
+  const turn = (next) => {
+    const to = next || today;
+    if (to !== day) setTurned(to < day ? -1 : 1);
+    select(next);
+  };
   const go = (p) => {
+    setTurned(0);
     if (p !== page)
       trail.current = [...trail.current.filter((x) => x !== p), page].slice(-8);
     nav(p);
@@ -2978,9 +3080,10 @@ function App() {
           dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
           true
         );
-      if (selected) return (select(""), true);
+      if (selected) return (turn(""), true);
       const prev = trail.current.pop() || (page !== "Today" && "Today");
       if (!prev) return false;
+      setTurned(0);
       nav(prev);
       window.scrollTo(0, 0);
       return true;
@@ -3118,10 +3221,21 @@ function App() {
           <span>Hue: {hue[0]}</span>
         </div>
       </div>
-      <main className="wrap" data-stale={view !== page || undefined}>
+      <main
+        className="wrap"
+        data-stale={view !== page || undefined}
+        data-turn={turned || undefined}
+        style={{ "--turn": turned }}
+      >
         {err && (
           <p role="alert">
             Storage full. Export a backup now. Changes may be lost.
+          </p>
+        )}
+        {unsafe && page !== "Settings" && (
+          <p role="alert" className="row">
+            Automatic backup is not working.
+            <button onClick={() => go("Settings")}>Fix it</button>
           </p>
         )}
         <div className="hero">
@@ -3160,7 +3274,7 @@ function App() {
                     min="1900-01-01"
                     onChange={(e) => {
                       if (e.target.value && e.target.validity.valid)
-                        select(e.target.value === today ? "" : e.target.value);
+                        turn(e.target.value === today ? "" : e.target.value);
                     }}
                   />
                 </label>
@@ -3168,7 +3282,7 @@ function App() {
                   <button
                     className="ghost"
                     aria-label="Previous day"
-                    onClick={() => select(shift(day, -1))}
+                    onClick={() => turn(shift(day, -1))}
                   >
                     ‹
                   </button>
@@ -3178,13 +3292,13 @@ function App() {
                     disabled={day >= today}
                     onClick={() => {
                       const next = shift(day, 1);
-                      select(next >= today ? "" : next);
+                      turn(next >= today ? "" : next);
                     }}
                   >
                     ›
                   </button>
                 </span>
-                {selected && <button onClick={() => select("")}>Today</button>}
+                {selected && <button onClick={() => turn("")}>Today</button>}
               </div>
             )}
             {(() => {
@@ -3246,7 +3360,7 @@ function App() {
               evening,
               checkIn: () => setChecking(day),
               hideSetup: () => update("setupHidden", true),
-              pick: select,
+              pick: turn,
               today,
             }}
           />
@@ -3265,12 +3379,13 @@ function App() {
             status={status}
             db={db}
             update={update}
-            replace={set}
+            // What is there now is kept in its own copy first.
+            replace={(next) => (seal(db), set(next))}
             hue={hue[0]}
           />
         </Keep>
       </main>
-      {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}
+      <Modal close={() => modal(null)}>{dialog}</Modal>
       {!reading && db.name != null && (
         <QuickNote
           save={(text, tone) =>
