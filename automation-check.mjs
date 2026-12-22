@@ -44,7 +44,9 @@ try {
   await page.getByLabel("Screen minutes").fill("67");
   await click("Save corrections");
   await click("Refresh");
+  await click("Open phone signals");
   await page.getByText("Edited · 67").waitFor();
+  await click("Close");
   await click("Library");
   await click("Automations");
   await click("New link");
@@ -54,7 +56,9 @@ try {
   await click("Save link");
   await click("Approve");
   await click("Stacks");
+  await click("Open Morning routine");
   await page.getByText("Done all · 1 of 5").waitFor();
+  await click("Close");
   await click("Library");
   await click("Automations");
   await click("Undo completion");
@@ -82,6 +86,7 @@ try {
   await click("Resume");
   await click("Undo completion");
   await click("Stacks");
+  await click("Open Morning routine");
   await page.getByRole("button", { name: "Done all", exact: true }).waitFor();
   console.log("Automation flow passed");
 } finally {

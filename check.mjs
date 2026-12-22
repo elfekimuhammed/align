@@ -148,6 +148,7 @@ try {
   );
   await click("Stacks");
   // The stack was finished from Today, so every habit is ticked.
+  await click("Open Morning routine");
   await page.getByText("✓ Stack done").waitFor();
   await click("Edit");
   await click("+ Add habit");
@@ -161,22 +162,46 @@ try {
   await click("Done: Water");
   await page.getByText("✓ Stack done").waitFor();
   await click("Undo Exercise");
+  // Android's Back closes the sheet, whichever part of the app opened it.
+  assert.equal(await page.evaluate(() => alignBack()), true);
+  await page.waitForFunction(() => !document.querySelector("dialog[open]"));
   await click("Today");
   // Exercise stays among commitments and is a habit in the stack too:
   // ticking it in one place ticks the other.
   await page.getByText("0 of 4 this week").waitFor();
   await page.locator(".commit h3", { hasText: "Exercise" }).waitFor();
-  await page.locator(".habit", { hasText: "Exercise" }).click();
+  await click("Open Morning routine");
+  await page.locator(".check", { hasText: "Exercise" }).click();
   // Done in the stack, so the commitment is done too (it moves to the tray).
   await page
-    .locator('.habit[aria-pressed="true"]', { hasText: "Exercise" })
+    .locator('.check[aria-pressed="true"]', { hasText: "Exercise" })
     .waitFor();
+  await click("Close");
   assert.ok((await page.getByLabel("Undo Exercise").count()) > 0);
   await page.reload();
+  // A second vital, to have two lines to choose between.
+  await click("Drive 5");
   await click("Analysis");
   await page.locator(".hud-big b", { hasText: "5.00" }).waitFor();
   await click("YTD");
-  await page.getByText("Weighted average · year to date").waitFor();
+  await page.getByText(/^year to date/).waitFor();
+  // Vitals: a tap shows one alone, another joins it, Release lets them go.
+  const lines = (n) =>
+    page.waitForFunction(
+      (n) => document.querySelectorAll(".trend-line").length === n,
+      n,
+    );
+  const shown = await page.locator(".legend-item").count();
+  assert.ok(shown > 1);
+  await lines(shown);
+  await page.locator(".legend-item").nth(0).click();
+  await lines(1);
+  await page.locator(".legend-item").nth(1).click();
+  await lines(2);
+  await page.locator(".legend-item").nth(0).click();
+  await lines(1);
+  await click("Release the filter");
+  await lines(shown);
   await click("Today");
   await page.getByLabel("Choose date").fill("2025-10-10");
   await click("Stress 2");
