@@ -415,7 +415,8 @@ function useGlide(on) {
       );
       // Rows on the move keep inside their panel.
       const panel = outer?.closest("section");
-      if (!panel) continue;
+      // Its cut corner may see to that already.
+      if (!panel || getComputedStyle(panel).clipPath !== "none") continue;
       panel.style.clipPath = "inset(-1px)";
       run.onfinish = run.oncancel = () => (panel.style.clipPath = "");
     }
