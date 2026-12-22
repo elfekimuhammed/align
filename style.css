@@ -682,38 +682,7 @@ dialog {
 section {
   padding: 0 20px 18px;
   margin-bottom: 20px;
-  animation: enter 0.28s var(--out) both;
-}
-/* a panel's title row becomes a numbered mono strip */
-section > .row:first-child:has(> h2),
-section > h2:first-child {
-  margin: 0 -20px 6px;
-  padding: 8px 20px;
-  min-height: 44px;
-  background: var(--deep);
-  border-bottom: 1px solid var(--line);
-}
-section > .row:first-child > h2,
-section > h2:first-child {
-  font: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--mut);
-}
-section > .row:first-child > h2:before,
-section > h2:first-child:before {
-  counter-increment: panel;
-  content: counter(panel, decimal-leading-zero) " // ";
-  color: var(--c1);
-}
-section > h2:first-child {
-  display: flex;
-  align-items: center;
-}
-section > .row:first-child > button:not(.primary) {
-  font-size: 11px;
-  letter-spacing: 0.14em;
+  animation: enter 0.28s var(--out) backwards;
 }
 article {
   border-top: 1px solid var(--line);
@@ -1152,11 +1121,6 @@ form .row label {
     padding: 0 16px 16px;
     margin-bottom: 14px;
   }
-  section > .row:first-child:has(> h2),
-  section > h2:first-child {
-    margin: 0 -16px 6px;
-    padding: 6px 16px;
-  }
   .status {
     font-size: 9px;
   }
@@ -1236,56 +1200,12 @@ form .row label {
 /* Analysis: a terminal readout. Each question gets one visual —
    how am I doing (number + meter), better or worse (previous-period tick),
    what needs attention (focus line), how each tenet moves (weekly pulse). */
-.readout,
-.signals {
-  position: relative;
-  margin-bottom: 18px;
-}
-/* the top card: number, composition meter, breakdown */
-.readout {
-  padding: 16px 16px 14px;
-  border: 1px solid var(--edge);
-  background:
-    radial-gradient(
-      120% 80% at 0% 0%,
-      color-mix(in srgb, var(--c1) 9%, transparent),
-      transparent 60%
-    ),
-    #0a0f18;
-}
-.readout::before,
-.readout::after,
-.signal::before {
-  content: "";
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  pointer-events: none;
-}
-.readout::before {
-  top: -1px;
-  left: -1px;
-  border-top: 1px solid var(--c1);
-  border-left: 1px solid var(--c1);
-}
-.readout::after {
-  right: -1px;
-  bottom: -1px;
-  border-right: 1px solid var(--c1);
-  border-bottom: 1px solid var(--c1);
-}
 .parts {
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px dashed #1e2738;
   font: var(--mono);
   text-transform: uppercase;
-}
-.parts-head {
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  color: #56627a;
-  margin-bottom: 6px;
 }
 .part {
   display: grid;
@@ -1329,21 +1249,6 @@ form .row label {
 }
 .part.total b {
   color: var(--c1);
-}
-.readout-head h2 {
-  margin: 0;
-  font: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--mut);
-}
-.readout-head small {
-  font: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--mut);
 }
 .hud-big {
   display: flex;
@@ -1860,19 +1765,6 @@ form .row label {
     ),
     #0a0f18;
 }
-/* a line of text with a button beside it */
-.lead {
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-.lead p {
-  margin: 0;
-}
-.lead button {
-  flex: none;
-}
 /* a tenet on Today opens its poster */
 .tenet {
   position: relative;
@@ -2078,22 +1970,6 @@ form .row label {
     transform: scale(1.35, 1.9);
   }
 }
-/* a finished stack strikes its habits through, one after another */
-.steps span + span::before {
-  content: " · ";
-  text-decoration: none;
-  display: inline-block;
-  white-space: pre;
-}
-.steps span {
-  text-decoration: line-through;
-  text-decoration-color: transparent;
-  text-decoration-thickness: 1.5px;
-  transition: text-decoration-color 0.25s calc(var(--i) * 0.12s);
-}
-.commit[data-done] .steps span {
-  text-decoration-color: var(--c1);
-}
 /* weekly quota dots pop in turn */
 .quota i[data-on] {
   animation: pop 0.35s calc(var(--k, 0) * 60ms) var(--out) both;
@@ -2202,10 +2078,6 @@ form .row label {
     transform: scaleX(0);
   }
 }
-.kept {
-  position: relative;
-  margin-bottom: 18px;
-}
 .cells {
   display: flex;
   gap: 3px;
@@ -2270,7 +2142,7 @@ small.muted {
   border: 1px solid var(--edge);
   background: #0a0f18;
   font: var(--mono);
-  animation: enter 0.28s var(--out) both;
+  animation: enter 0.28s var(--out) backwards;
 }
 .budget span {
   font-size: 13px;
@@ -2310,10 +2182,6 @@ small.muted {
   color: #ffb3c0;
   animation: blink 1.6s steps(1) 3;
 }
-.steps em {
-  font-style: normal;
-  color: var(--mut);
-}
 .durations input {
   width: 84px;
   min-height: 44px;
@@ -2337,29 +2205,6 @@ small.muted {
 }
 
 /* ---------- stack checklist ---------- */
-.stack {
-  border: 1px solid var(--edge);
-  background: var(--panel);
-  padding: 14px;
-  margin-top: 12px;
-  transition: border-color 0.3s;
-}
-.stack[data-done] {
-  border-color: var(--c1);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--c1) 18%, transparent);
-}
-.stack-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.stack-head h3 {
-  margin: 0 0 2px;
-}
-.stack-head small {
-  color: var(--mut);
-}
 .stack-bar {
   height: 3px;
   background: #1b2435;
@@ -2481,10 +2326,10 @@ small.muted {
 .ghost.add {
   border-style: dashed;
 }
-.stack .stack-actions {
+.stack-actions {
   margin: 12px 0 0;
 }
-.stack .danger {
+.stack-actions .danger {
   margin: 0;
   min-height: 38px;
   padding: 8px 12px;
@@ -2495,18 +2340,6 @@ label.or {
   color: var(--mut);
 }
 /* measures show which of their commitments are done today */
-.fed {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 4px;
-  font: var(--mono);
-  font-size: 11px;
-  color: var(--mut);
-}
-.fed [data-on] {
-  color: var(--c1);
-}
 .feeds {
   display: block;
   color: var(--mut);
@@ -3576,12 +3409,12 @@ label.or {
   font-variant-numeric: tabular-nums;
 }
 /* adding a habit sits right under the list, quiet until needed */
-.stack .ghost.add {
+.checklist + .ghost.add {
   margin-top: 4px;
   min-height: 42px;
   color: var(--mut);
 }
-.stack .ghost.add + .chip.all {
+.checklist + .ghost.add + .chip.all {
   margin-top: 10px;
 }
 /* one fewer session, for commitments done several times a day */
@@ -3776,11 +3609,7 @@ label.or {
   pointer-events: none;
 }
 section,
-.readout,
-.signals,
-.kept,
-.tray,
-.stack {
+.tray {
   background-color: color-mix(in srgb, var(--panel) 86%, transparent);
 }
 
@@ -3989,16 +3818,6 @@ section,
 }
 
 /* ---------- analysis: glanceable cards ---------- */
-.signals,
-.measures,
-.kept,
-.mood {
-  position: relative;
-  margin-bottom: 18px;
-  padding: 14px 14px 12px;
-  border: 1px solid var(--edge);
-  background-color: color-mix(in srgb, var(--panel) 86%, transparent);
-}
 .insight .focus {
   margin: 0 0 4px;
 }
@@ -4056,10 +3875,10 @@ section,
   letter-spacing: 0.08em;
   color: var(--mut);
 }
-.mood small .good {
+.head small .good {
   color: var(--good);
 }
-.mood small .bad {
+.head small .bad {
   color: var(--bad);
 }
 .mood-bar {
@@ -4133,40 +3952,6 @@ form .hint {
 }
 .keep[hidden] {
   display: none;
-}
-
-/* ---------- Today: habits inside a stack tick one by one ---------- */
-.habits {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-.habit {
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid var(--edge);
-  background: #0a0f18;
-  color: var(--ink);
-  font: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  animation: enter 0.3s var(--out) calc(var(--i) * 40ms) both;
-}
-.habit[aria-pressed="true"] {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--c1) 22%, #0a0f18);
-  color: var(--c1);
-}
-.habits em {
-  font: var(--mono);
-  font-size: 10px;
-  font-style: normal;
-  color: var(--mut);
-}
-.still .habit {
-  animation: none;
 }
 
 /* a tenet's tile: how it felt (the number) and how much was kept */
@@ -4336,15 +4121,6 @@ form .hint {
     opacity 0.2s,
     color 0.2s;
 }
-.legend-item[aria-pressed="false"] {
-  opacity: 0.45;
-  color: var(--mut);
-  text-decoration: line-through;
-}
-.legend-item[aria-pressed="false"] i {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--lc);
-}
 
 /* Commitments & stacks: a punch card, a cell per day. */
 .punch-row {
@@ -4464,36 +4240,6 @@ section > .row:first-child + .lib .lib-card,
   margin-top: 8px;
   color: var(--mut);
 }
-/* Two slim columns inside the card: move up over move down, then edit over
-   archive, divided by a hairline. */
-.lib-tools {
-  display: grid;
-  grid-template-columns: 36px;
-  grid-auto-rows: 36px;
-  align-content: center;
-  gap: 2px;
-  padding: 8px 0;
-}
-.lib-tools:last-child {
-  padding-right: 8px;
-}
-.lib-tools + .lib-tools {
-  padding-left: 4px;
-  border-left: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-}
-.lib-tools .icon-btn {
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  color: var(--mut);
-  border: 1px solid transparent;
-}
-.lib-tools .icon-btn:not(:disabled):hover {
-  color: var(--ink);
-  border-color: var(--line);
-}
 .lib-tools .icon {
   width: 16px;
   height: 16px;
@@ -4550,52 +4296,66 @@ section > .row:first-child + .lib .lib-card,
 }
 
 /* ---------- cards: one considered surface everywhere ----------
-   A lifted panel with a faint wash of the accent from the top left, a hairline
-   highlight along the top, accent corner ticks (drawn as backgrounds, so no
-   pseudo-element is taken) and a soft shadow underneath. */
+   Dark glass in a neon frame. Nothing is raised and nothing casts a shadow:
+   the depth is light. The top edge burns brightest where it starts and spills
+   down into the panel, fine scanlines run through the glass, and the bottom
+   right corner is cut off along a lit line. All of it is drawn as
+   backgrounds, once, so it costs nothing while the page moves. */
+.app {
+  --neon: color-mix(in srgb, var(--c1) 90%, #fff);
+  --frame: color-mix(in srgb, var(--c1) 26%, #131b29);
+  --cut: 18px;
+  --glass:
+    linear-gradient(
+        135deg,
+        transparent calc(50% - 2px),
+        var(--neon) calc(50% - 1.5px) 50%,
+        transparent 50%
+      )
+      bottom right / var(--cut) var(--cut) no-repeat,
+    linear-gradient(90deg, var(--neon), var(--c2) 40%, var(--frame) 88%) top
+      left / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--neon), var(--frame) 72px) top left / 1px 100%
+      no-repeat,
+    radial-gradient(
+        70% 100% at 12% 0,
+        color-mix(in srgb, var(--c1) 15%, transparent),
+        transparent
+      )
+      top left / 100% 88px no-repeat,
+    radial-gradient(
+        60% 100% at 100% 100%,
+        color-mix(in srgb, var(--c3) 15%, transparent),
+        transparent
+      )
+      bottom right / 100% 150px no-repeat,
+    repeating-linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--c1) 4%, transparent) 0 1px,
+      transparent 1px 4px
+    ),
+    #070b13e6;
+}
 section,
 .budget,
-.tray,
-.readout,
-.signals,
-.measures,
-.kept,
-.mood {
-  --tick: color-mix(in srgb, var(--c1) 75%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c1) 10%, var(--line));
-  background:
-    linear-gradient(var(--tick), var(--tick)) top left / 14px 1px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) top left / 1px 14px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) bottom right / 14px 1px no-repeat,
-    linear-gradient(var(--tick), var(--tick)) bottom right / 1px 14px no-repeat,
-    radial-gradient(
-      140% 70% at 0% 0%,
-      color-mix(in srgb, var(--c1) 7%, transparent),
-      transparent 55%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--panel) 92%, #fff 3%),
-      color-mix(in srgb, var(--panel) 88%, transparent)
-    );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 18px 40px -24px rgba(0, 0, 0, 0.9);
+.tray {
+  border: 1px solid var(--frame);
+  /* The neon is drawn where these two would be. */
+  border-top-color: transparent;
+  border-left-color: transparent;
+  background: var(--glass);
+  background-origin: border-box;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%
+  );
 }
 section {
   padding: 0 20px 20px;
   margin-bottom: 22px;
-}
-section > .row:first-child:has(> h2),
-section > h2:first-child {
-  margin: 0 -20px 10px;
-  padding: 8px 20px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--c1) 9%, var(--deep)),
-    var(--deep) 60%
-  );
-  border-bottom: 1px solid color-mix(in srgb, var(--c1) 14%, var(--line));
 }
 /* rows inside a card breathe, with quieter dividers */
 section article {
@@ -4618,21 +4378,6 @@ section > .row:first-child + article {
 }
 .budget p {
   margin-top: 12px;
-}
-/* analysis cards share the same insets */
-.readout,
-.signals,
-.measures,
-.kept,
-.mood {
-  padding: 18px 18px 16px;
-  margin-bottom: 22px;
-}
-.signals .readout-head,
-.measures .readout-head,
-.kept .readout-head,
-.mood .readout-head {
-  margin-bottom: 12px;
 }
 /* the done tray */
 .tray {
@@ -4770,4 +4515,475 @@ section > .row:first-child + article {
 }
 .backup.failed b {
   color: #ffb3c0;
+}
+
+/* ---------- panels inside panels ---------- */
+/* The same glass with a smaller cut. */
+.lib-card,
+.versus > div {
+  --cut: 12px;
+  border-color: var(--frame);
+  background:
+    linear-gradient(
+        135deg,
+        transparent calc(50% - 2px),
+        var(--neon) calc(50% - 1.5px) 50%,
+        transparent 50%
+      )
+      bottom right / var(--cut) var(--cut) no-repeat,
+    linear-gradient(180deg, var(--neon), var(--c2)) left / 2px 100% no-repeat,
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--c1) 13%, transparent),
+      transparent 60%
+    ),
+    #0a101b;
+  background-origin: border-box;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%
+  );
+}
+/* The two doors into the posters: the same glass, with more light in it. */
+.affirm-cta {
+  border: 1px solid var(--frame);
+  border-top-color: transparent;
+  border-left-color: transparent;
+  background:
+    linear-gradient(
+      100deg,
+      color-mix(in srgb, var(--c1) 20%, transparent),
+      transparent 55%,
+      color-mix(in srgb, var(--c3) 20%, transparent)
+    ),
+    var(--glass);
+  background-origin: border-box;
+  box-shadow: none;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%
+  );
+}
+.affirm-cta.dusk {
+  background:
+    radial-gradient(
+      90% 120% at 82% 130%,
+      color-mix(in srgb, var(--c2) 42%, transparent),
+      transparent 70%
+    ),
+    var(--glass);
+  background-origin: border-box;
+}
+
+/* ---------- card headers ----------
+   A slanted plate of light behind the name, slashes running off its edge, and
+   along the foot a line that fills as the card gets done. */
+.head {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -20px 12px;
+  padding: 10px 14px 10px 20px;
+  min-height: 62px;
+  border-bottom: 1px solid color-mix(in srgb, var(--c1) 24%, transparent);
+}
+.head > div:first-child {
+  position: relative;
+  flex: 0 1 auto;
+}
+.head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.head small {
+  display: block;
+  margin-top: 4px;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--c1);
+}
+.head.full small {
+  color: var(--good);
+}
+.head > div:first-child::before,
+.head > div:first-child::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -40px;
+  bottom: -40px;
+}
+.head > div:first-child::before {
+  left: -20px;
+  right: -44px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c1) 26%, transparent),
+    color-mix(in srgb, var(--c2) 9%, transparent)
+  );
+  clip-path: polygon(0 0, 100% 0, calc(100% - 52px) 100%, 0 100%);
+}
+.head > div:first-child::after {
+  left: calc(100% + 24px);
+  width: 24px;
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--c1) 34%, transparent) 0 3px,
+    transparent 3px 10px
+  );
+  transform: skewX(-20.5deg);
+}
+.head-do {
+  flex: none;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.head-do button:not(.primary) {
+  background: color-mix(in srgb, var(--c1) 8%, #0a101b);
+}
+.head-do .icon-btn {
+  width: 40px;
+  height: 40px;
+  color: var(--c1);
+}
+.icon-btn > .icon {
+  display: block;
+  width: 17px;
+  height: 17px;
+  margin: auto;
+  stroke-width: 1.6;
+}
+.head-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+  box-shadow: 0 0 10px var(--c1);
+  transform-origin: left;
+  transition: transform 0.5s var(--out);
+}
+.head .early {
+  margin: 0 0 0 8px;
+}
+
+/* ---------- the hazard strip between cards ---------- */
+.hazard {
+  counter-increment: panel;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 14px;
+  margin: 26px 0 14px;
+}
+.hazard b {
+  flex: none;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--mut);
+  transition: color 0.3s;
+}
+.hazard b::before {
+  content: counter(panel, decimal-leading-zero) " // ";
+}
+.hazard i {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  overflow: clip;
+  opacity: 0.4;
+  transition: opacity 0.3s;
+  -webkit-mask: linear-gradient(90deg, #000 30%, transparent);
+  mask: linear-gradient(90deg, #000 30%, transparent);
+}
+.hazard i:last-child {
+  transform: scaleX(-1);
+}
+/* Eighty pixels to spare on either side, in steps of the ten that a stripe
+   and its gap take: however far it runs, it ends where it looks the same. */
+.hazard i::before {
+  content: "";
+  position: absolute;
+  inset: 0 -90px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--c1) 0 4px,
+    transparent 4px 10px
+  );
+  transform: skewX(-28deg);
+}
+section,
+.tray {
+  margin-bottom: 0;
+}
+.hazard[data-lit] b {
+  color: var(--c1);
+  text-shadow: 0 0 12px var(--c1);
+}
+.hazard[data-lit] i {
+  opacity: 1;
+}
+.hazard[data-lit] i::before {
+  animation: hazard-rush 1.1s var(--out);
+}
+@keyframes hazard-rush {
+  from {
+    transform: translateX(80px) skewX(-28deg);
+  }
+}
+/* The stripes run with the page under your finger, and stand when it does. */
+@supports (animation-timeline: view()) {
+  .hazard i::before {
+    animation: hazard-run linear both;
+    animation-timeline: view();
+  }
+  .hazard[data-lit] i::before {
+    animation:
+      hazard-run linear both,
+      hazard-rush 1.1s var(--out);
+    animation-timeline: view(), auto;
+  }
+}
+@keyframes hazard-run {
+  from {
+    translate: -40px 0;
+  }
+  to {
+    translate: 40px 0;
+  }
+}
+
+/* ---------- power: the card you are on is lit ---------- */
+[data-power] :is(section, .tray) {
+  opacity: 0.6;
+  transition: opacity 0.35s var(--out);
+}
+[data-power] :is(section, .tray)[data-lit] {
+  opacity: 1;
+}
+/* It comes on the way a tube does. Only its header's plate flickers. */
+[data-power] section[data-lit] > .head > div:first-child::before,
+[data-power] section[data-lit] > .head > div:first-child::after {
+  animation: power 0.42s linear;
+}
+@keyframes power {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  38% {
+    opacity: 0.35;
+  }
+  62%,
+  100% {
+    opacity: 1;
+  }
+}
+section[data-lit] {
+  --frame: color-mix(in srgb, var(--c1) 55%, #131b29);
+}
+section[data-lit] > .head h2 {
+  text-shadow: 0 0 18px color-mix(in srgb, var(--c1) 55%, transparent);
+}
+
+/* ---------- one tap away ---------- */
+/* Whatever carries these brackets opens a sheet. */
+.door > i,
+.lib-open > i,
+:is(.commit-open, .lib-open) h3 i {
+  font: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  color: var(--c1);
+}
+.door {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  text-align: left;
+  white-space: normal;
+  letter-spacing: 0;
+  font:
+    500 16px "Space Grotesk Variable",
+    sans-serif;
+  color: var(--ink);
+}
+.door + .door {
+  border-top: 1px solid var(--line);
+}
+.door > span {
+  flex: 1;
+  min-width: 0;
+}
+.door small {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: var(--mono);
+  font-size: 11px;
+  color: var(--mut);
+}
+.ink-line {
+  width: 40px;
+  height: 14px;
+  background: linear-gradient(90deg, var(--c1), var(--c2), var(--c3));
+}
+/* a stack on Today, whose name opens its habits */
+.commit > div {
+  flex: 1;
+  min-width: 0;
+}
+.commit-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  font: inherit;
+  letter-spacing: 0;
+  color: inherit;
+}
+:is(.commit-open, .lib-open) h3 i {
+  margin-left: 3px;
+  font-weight: 400;
+}
+/* a vital's question, under its name when asked */
+.ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  font: inherit;
+  letter-spacing: 0;
+  color: inherit;
+}
+.ask i {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--edge);
+  font: var(--mono);
+  font-size: 9px;
+  color: var(--mut);
+}
+.ask[aria-expanded="true"] i {
+  border-color: var(--c1);
+  color: var(--c1);
+}
+.answer {
+  animation: enter 0.25s var(--out) backwards;
+}
+/* cards in Library and Stacks */
+.lib-card {
+  align-items: center;
+  padding-right: 10px !important;
+}
+.lib-card[data-done] {
+  border-color: var(--c1);
+}
+.lib-card > .chip {
+  flex: none;
+  padding: 8px 12px;
+  min-height: 42px;
+}
+.lib-card > .icon-btn {
+  flex: none;
+  width: 40px;
+  height: 44px;
+  color: var(--mut);
+}
+.lib-open {
+  position: relative;
+  min-height: 58px;
+  padding-right: 34px;
+}
+.lib-open h3 {
+  margin: 0;
+}
+.lib-open small {
+  margin-top: 4px;
+  letter-spacing: 0.06em;
+}
+.lib-open:not(:has(> i)) {
+  padding-right: 4px;
+}
+.lib-open > i {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  translate: 0 -50%;
+}
+.lib-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lib-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The note box is one line until you write in it. */
+.note-new textarea {
+  min-height: 0;
+  height: 50px;
+  transition: height 0.25s var(--out);
+}
+.note-new:is(:focus-within, [data-draft]) textarea {
+  height: 104px;
+}
+.note-new:not(:focus-within, [data-draft]) .note-save {
+  display: none;
+}
+
+/* ---------- vitals: tap a name to see it alone ---------- */
+.legend-item[aria-pressed="true"] {
+  border-color: var(--lc);
+  background: color-mix(in srgb, var(--lc) 20%, #0a0f18);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--lc) 35%, transparent);
+}
+[data-only] .legend-item[aria-pressed="false"] {
+  opacity: 0.5;
+}
+.release {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--c1);
+  border: 1px solid var(--c1);
+  padding: 8px 10px;
+  min-height: 38px;
+  font-size: 11px;
+}
+.release .icon {
+  width: 15px;
+  height: 15px;
 }

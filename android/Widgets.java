@@ -87,9 +87,13 @@ public class Widgets {
 
     static void update(Context c, AppWidgetManager mgr, int[] ids, Class<?> kind) {
         JSONObject s = state(c);
+        // Each board is laid out for its own size.
+        if (kind == BoardWidget.class) {
+            for (int i : ids) mgr.updateAppWidget(i, board(c, s, size(c, mgr, i)));
+            return;
+        }
         RemoteViews rv;
-        if (kind == BoardWidget.class) rv = board(c, s);
-        else if (kind == NextWidget.class) rv = next(c, s);
+        if (kind == NextWidget.class) rv = next(c, s);
         else if (kind == ScoreWidget.class) rv = score(c, s);
         else if (kind == RateWidget.class) rv = rate(c, s);
         else if (kind == StackWidget.class) rv = stack(c, s);
@@ -97,6 +101,16 @@ public class Widgets {
         else if (kind == AffirmWidget.class) rv = affirm(c, s);
         else rv = tenet(c, s);
         mgr.updateAppWidget(ids, rv);
+    }
+
+    // How wide and tall a widget is right now, in dp.
+    static int[] size(Context c, AppWidgetManager mgr, int id) {
+        android.os.Bundle o = mgr.getAppWidgetOptions(id);
+        boolean wide = c.getResources().getConfiguration().orientation
+            == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int w = o == null ? 0 : o.getInt(wide ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
+            h = o == null ? 0 : o.getInt(wide ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
+        return new int[] {w > 0 ? w : 320, h > 0 ? h : 360};
     }
 
     // ---------- taps ----------
@@ -131,13 +145,13 @@ public class Widgets {
         rv.setOnClickPendingIntent(id(c, btn), tap(c, code("item", iid, 0), "item", iid, null, 0));
     }
 
-    static void bindRate(Context c, RemoteViews rv, String prefix, JSONObject m, JSONObject s) {
+    static void bindRate(Context c, RemoteViews rv, String prefix, JSONObject m, JSONObject s, String plain, String lit) {
         String mid = m.optString("id");
         int picked = m.optInt("v");
         for (int v = 1; v <= 5; v++) {
             int b = id(c, prefix + v);
             rv.setOnClickPendingIntent(b, tap(c, code("rate", mid, v), "rate", mid, null, v));
-            rv.setInt(b, "setBackgroundResource", v == picked ? skin(c, s, "widget_pick") : res(c, "drawable", "widget_ghost"));
+            rv.setInt(b, "setBackgroundResource", v == picked ? skin(c, s, lit) : res(c, "drawable", plain));
             rv.setTextColor(b, v == picked ? DARK : INK);
         }
     }
@@ -312,13 +326,6 @@ public class Widgets {
         return null;
     }
 
-    static JSONObject nextRate(JSONObject s) {
-        JSONArray rates = s.optJSONArray("rates");
-        for (int i = 0; rates != null && i < rates.length(); i++)
-            if (rates.optJSONObject(i).optInt("v") == 0) return rates.optJSONObject(i);
-        return null;
-    }
-
     static int rated(JSONObject s) {
         JSONArray rates = s.optJSONArray("rates");
         int n = 0;
@@ -356,10 +363,12 @@ public class Widgets {
     }
 
     static void card(Context c, RemoteViews rv, JSONObject s) {
-        rv.setInt(id(c, "root"), "setBackgroundResource", skin(c, s, "widget_bg"));
-        // Every widget but the poster gets a dim light of its own behind it.
         int layout = rv.getLayoutId();
-        if (layout != res(c, "layout", "align_affirm"))
+        // The board has the most on it, so its ground is plain.
+        rv.setInt(id(c, "root"), "setBackgroundResource",
+            layout == res(c, "layout", "align_board") ? res(c, "drawable", "widget_plain") : skin(c, s, "widget_bg"));
+        // Every widget but the two with a poster gets a dim light of its own behind it.
+        if (layout != res(c, "layout", "align_affirm") && layout != res(c, "layout", "align_board"))
             rv.setImageViewBitmap(id(c, "glow"),
                 light(colours(s), s.optString("day").hashCode() * 131L + layout, 480, 360, false));
     }
@@ -369,7 +378,7 @@ public class Widgets {
     }
 
     // One ring per tenet, outside in, swept to the week's mean out of 5.
-    static Bitmap rings(Context c, JSONObject s, int dp, float stroke, float gap) {
+    static Bitmap rings(Context c, JSONObject s, int dp, float stroke, float gap, boolean soft) {
         int px = Math.min(720, Math.round(dp * c.getResources().getDisplayMetrics().density));
         Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
@@ -390,8 +399,8 @@ public class Widgets {
             double m = t == null ? Double.NaN : t.optDouble("mean", Double.NaN);
             if (Double.isNaN(m) || m <= 0) continue;
             int col = color(t.optString("color"), ACC);
-            p.setColor(col);
-            p.setShadowLayer(glow, 0, 0, (col & 0x00FFFFFF) | 0x99000000);
+            p.setColor(soft ? withAlpha(col, 0xB8) : col);
+            if (!soft) p.setShadowLayer(glow, 0, 0, (col & 0x00FFFFFF) | 0x99000000);
             cv.drawArc(o, -90, (float) (360 * Math.min(5, m) / 5), false, p);
         }
         return b;
@@ -403,154 +412,212 @@ public class Widgets {
         for (Object o : spans) b.setSpan(o, at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    static String sub(JSONObject item) {
-        String t = item.has("per") ? item.optInt("count") + " of " + item.optInt("per") + " this week"
-            : "s".equals(item.optString("k")) ? "stack" : "today";
-        int m = item.optInt("mins");
-        return m > 0 ? t + " \u00b7 " + AlignWidget.duration(m) : t;
-    }
-
     static String num(double v) {
         return String.format(java.util.Locale.US, "%.2f", v);
     }
 
     // ---------- widgets ----------
 
-    static RemoteViews board(Context c, JSONObject s) {
+    // One widget for everything. From the top: the poster, which opens the
+    // affirmations, with the week inside its rings; then a vital to rate, a
+    // link's question, what is next, the stack in progress, the tenets' weeks
+    // and more open items, as many as the height has room for. The poster
+    // takes what is left, so there is never an empty foot.
+    static RemoteViews board(Context c, JSONObject s, int[] size) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), res(c, "layout", "align_board"));
         int[] p = pal(s);
         card(c, rv, s);
-        PendingIntent open = open(c);
-        if (open != null) rv.setOnClickPendingIntent(id(c, "b_head"), open);
         boolean empty = !s.has("day");
-        rv.setViewVisibility(id(c, "b_empty"), empty ? View.VISIBLE : View.GONE);
+        JSONArray rates = s.optJSONArray("rates");
+        int vitals = count(s, "rates"), done = rated(s), at = cursor(c, s);
+        JSONObject vital = at < 0 ? null : rates.optJSONObject(at), q = ask(c, s), nx = firstOpen(s, 0),
+            st = s.optJSONObject("stack"), sc = s.optJSONObject("score"), t = s.optJSONObject("tenet");
+        JSONArray steps = st == null ? null : st.optJSONArray("steps"),
+            ts = sc == null ? null : sc.optJSONArray("tenets");
+        boolean anyTenet = ts != null && ts.length() > 0;
+
+        // What fits. Lines of text grow with the phone's text size.
+        float k = c.getResources().getConfiguration().fontScale;
+        int hour = java.time.LocalTime.now().getHour(), beam = size[0] - 38 - (anyTenet ? 124 : 0);
+        String name = s.optString("name"), hello = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
+        int beside = hello.length() + name.length() + (name.isEmpty() ? 1 : 3);
+        boolean own = !name.isEmpty() && beside * 0.56f * k * 19 > beam;
+        int h = size[1], head = Math.round((h < 400 ? 80 : 108) + (own ? 62 : 36) * k), room = h - 16 - head;
+        boolean all = vitals > 0 && done == vitals;
+        int need = 108;
+        // Once everything is rated the space goes to what is still open.
+        boolean rate = !empty && vitals > 0 && !all && room >= need;
+        if (rate) room -= need;
+        need = Math.round(32 + 32 * k);
+        boolean asks = !empty && q != null && room >= need;
+        if (asks) room -= need;
+        need = 60;
+        boolean next = !empty && room >= need;
+        if (next) room -= need;
+        need = 60;
+        boolean stack = !empty && steps != null && steps.length() > 0 && room >= need;
+        if (stack) room -= need;
+        need = Math.round(8 + 31 * k);
+        boolean weeks = !empty && anyTenet && h >= 430 && room >= need;
+        if (weeks) room -= need;
+        int more = 0;
+        while (next && more < 4 && room >= 50) {
+            JSONObject o = firstOpen(s, more + 1);
+            // The stack whose habits are below needs no row of its own.
+            if (o == null || (stack && "s".equals(o.optString("k")))) break;
+            more++;
+            room -= 50;
+        }
+
+        // ---- the poster
+        int tall = head + Math.max(0, room);
+        rv.setImageViewBitmap(id(c, "b_art"), heroArt(colours(s), p, s.optString("day").hashCode() * 31L + p[0], size[0], tall));
+        rv.setOnClickPendingIntent(id(c, "b_head"), openAffirm(c));
         java.time.LocalDate d = java.time.LocalDate.parse(AlignWidget.today());
-        String date = d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault())
-            + " " + d.getDayOfMonth() + " " + d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault());
-        rv.setTextViewText(id(c, "b_date"), (date + " \u00b7 ALIGN").toUpperCase());
-        // "Evening, V." with the name in the palette's first colour, set in italic serif.
-        int h = java.time.LocalTime.now().getHour();
-        String name = s.optString("name");
-        SpannableStringBuilder greet = new SpannableStringBuilder(h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening");
+        String date = (size[0] < 320 ? "" : d.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) + " ")
+            + d.getDayOfMonth() + " " + d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault());
+        rv.setTextViewText(id(c, "b_date"), ("ALIGN // " + date).toUpperCase());
+        fit(rv, id(c, "b_date"), 9 + date.length(), beam, 0.72f * k, 10, 7);
+        // "Evening, V." with the name in the palette's first colour, set in
+        // italic serif; under the greeting when they don't fit side by side.
+        SpannableStringBuilder greet = new SpannableStringBuilder(hello);
         if (name.isEmpty()) greet.append(".");
         else {
-            greet.append(", ");
+            greet.append(own ? ",\n" : ", ");
             span(greet, name + ".", new ForegroundColorSpan(p[0]), new StyleSpan(Typeface.ITALIC), new TypefaceSpan("serif"));
         }
+        rv.setInt(id(c, "b_greet"), "setMaxLines", own ? 2 : 1);
+        fit(rv, id(c, "b_greet"), own ? Math.max(hello.length() + 1, name.length() + 1) : beside, beam, 0.56f * k, 25, 14);
         rv.setTextViewText(id(c, "b_greet"), greet);
-        JSONObject sc = s.optJSONObject("score");
-        double week = sc == null ? Double.NaN : sc.optDouble("week", Double.NaN),
-            delta = sc == null ? Double.NaN : sc.optDouble("delta", Double.NaN);
-        SpannableStringBuilder wk = new SpannableStringBuilder();
-        if (!Double.isNaN(week)) {
-            wk.append("WEEK ").append(num(week));
-            if (!Double.isNaN(delta)) span(wk, delta >= 0 ? "  \u25b2" : "  \u25bc", new ForegroundColorSpan(delta >= 0 ? GOOD : BAD));
+        rv.setTextViewText(id(c, "b_tenet"), t == null ? "" : t.optString("text"));
+        boolean longer = t != null && t.optString("text").length() * k > (size[0] - 158) / 6.4f;
+        rv.setInt(id(c, "b_tenet"), "setMaxLines", longer ? 2 : 1);
+        rv.setViewVisibility(id(c, "b_tenet"), t == null || tall < (own ? 134 : 90) * k ? View.GONE : View.VISIBLE);
+        rv.setViewVisibility(id(c, "b_score"), anyTenet ? View.VISIBLE : View.GONE);
+        PendingIntent open = open(c);
+        if (open != null) rv.setOnClickPendingIntent(id(c, "b_score"), open);
+        if (anyTenet) {
+            rv.setImageViewBitmap(id(c, "b_ring"), rings(c, s, 112, 0.034f, 0.03f, true));
+            double week = sc.optDouble("week", Double.NaN), delta = sc.optDouble("delta", Double.NaN);
+            // Sized to the ring, whatever the phone's text size.
+            rv.setTextViewTextSize(id(c, "b_week"), android.util.TypedValue.COMPLEX_UNIT_DIP, 17);
+            rv.setTextViewTextSize(id(c, "b_delta"), android.util.TypedValue.COMPLEX_UNIT_DIP, 10);
+            rv.setTextViewText(id(c, "b_week"), Double.isNaN(week) ? "\u2014" : num(week));
+            rv.setTextViewText(id(c, "b_delta"), Double.isNaN(delta) || Math.abs(delta) < 0.005 ? ""
+                : (delta > 0 ? "\u25b2" : "\u25bc") + num(Math.abs(delta)));
+            // The score sits in the very centre; a change goes under it.
+            rv.setTextColor(id(c, "b_delta"), !Double.isNaN(delta) && delta < 0 ? BAD : GOOD);
         }
-        rv.setTextViewText(id(c, "b_week"), wk);
-        JSONObject plan = s.optJSONObject("plan");
-        int left = plan == null ? 0 : plan.optInt("left");
-        String start = plan == null || s.has("stale") ? "" : plan.optString("startBy");
-        rv.setTextViewText(id(c, "b_plan"), (left > 0 ? AlignWidget.duration(left) + " planned" : "Nothing planned left")
-            .toUpperCase() + (start.isEmpty() || left == 0 ? "" : " \u00b7 START BY " + start.toUpperCase()));
-        JSONArray ts = sc == null ? null : sc.optJSONArray("tenets");
-        boolean anyTenet = ts != null && ts.length() > 0;
-        rv.setViewVisibility(id(c, "b_ring"), anyTenet ? View.VISIBLE : View.GONE);
-        if (anyTenet) rv.setImageViewBitmap(id(c, "b_ring"), rings(c, s, 78, 0.075f, 0.035f));
-        for (int i = 0; i < 4; i++) {
-            JSONObject t = ts != null && i < ts.length() ? ts.optJSONObject(i) : null;
-            rv.setViewVisibility(id(c, "b_t" + i), t == null ? View.GONE : View.VISIBLE);
-            if (t == null) continue;
-            rv.setTextColor(id(c, "b_td" + i), color(t.optString("color"), p[0]));
-            rv.setTextViewText(id(c, "b_tn" + i), t.optString("name").toUpperCase());
-            double m = t.optDouble("mean", Double.NaN);
+
+        rv.setViewVisibility(id(c, "b_empty"), empty ? View.VISIBLE : View.GONE);
+
+        // ---- each tenet's week
+        rv.setViewVisibility(id(c, "b_tenets"), weeks ? View.VISIBLE : View.GONE);
+        for (int i = 0; weeks && i < 4; i++) {
+            JSONObject x = i < ts.length() ? ts.optJSONObject(i) : null;
+            rv.setViewVisibility(id(c, "b_t" + i), x == null ? View.GONE : View.VISIBLE);
+            if (x == null) continue;
+            double m = x.optDouble("mean", Double.NaN);
+            rv.setTextColor(id(c, "b_tv" + i), withAlpha(color(x.optString("color"), p[0]), 0xD0));
             rv.setTextViewText(id(c, "b_tv" + i), Double.isNaN(m) ? "\u2014" : String.format(java.util.Locale.US, "%.1f", m));
+            rv.setTextViewText(id(c, "b_tn" + i), x.optString("name").toUpperCase());
+            fit(rv, id(c, "b_tn" + i), x.optString("name").length(), (size[0] - 36) / Math.min(4, ts.length()) - 5, 0.63f * k, 9, 6.5f);
         }
-        rv.setViewVisibility(id(c, "b_tenets"), anyTenet ? View.VISIBLE : View.GONE);
-        JSONObject q = ask(c, s);
-        rv.setViewVisibility(id(c, "b_ask"), q == null ? View.GONE : View.VISIBLE);
-        if (q != null) {
+
+        // ---- a vital to rate, with arrows to the others
+        rv.setViewVisibility(id(c, "b_rate"), rate ? View.VISIBLE : View.GONE);
+        if (rate) {
+            rv.setTextViewText(id(c, "b_q"), vital.optString("name"));
+            rv.setOnClickPendingIntent(id(c, "b_prev"), tap(c, code("nav", "", -1), "nav", "", null, -1));
+            rv.setOnClickPendingIntent(id(c, "b_fwd"), tap(c, code("nav", "", 1), "nav", "", null, 1));
+            bindRate(c, rv, "b_v", vital, s, "board_btn", "board_pick");
+        }
+
+        // ---- a question from an ask-first link
+        rv.setViewVisibility(id(c, "b_ask"), asks ? View.VISIBLE : View.GONE);
+        if (asks) {
             bg(c, rv, "b_ask", s, "widget_ask");
-            bg(c, rv, "b_ay", s, "widget_btn");
+            bg(c, rv, "b_ay", s, "board_main");
             rv.setTextColor(id(c, "b_aw"), p[1]);
             rv.setTextViewText(id(c, "b_aw"), q.optString("why").toUpperCase());
             rv.setTextViewText(id(c, "b_an"), q.optString("name") + " \u2014 done?");
             bindAsk(c, rv, "b_ay", "b_ax", q);
         }
-        // Next up, then two more open items.
-        JSONObject nx = firstOpen(s, 0);
-        rv.setViewVisibility(id(c, "b_next"), empty ? View.GONE : View.VISIBLE);
-        rv.setViewVisibility(id(c, "b_nq"), View.GONE);
-        if (nx == null) {
-            rv.setTextViewText(id(c, "b_nn"), count(s, "items") == 0 ? "Nothing due" : "All done \u2713");
-            rv.setTextViewText(id(c, "b_ns"), "");
-            rv.setViewVisibility(id(c, "b_nd"), View.GONE);
-        } else {
-            rv.setTextViewText(id(c, "b_nn"), nx.optString("name"));
-            rv.setTextViewText(id(c, "b_ns"), sub(nx).toUpperCase());
-            rv.setViewVisibility(id(c, "b_nd"), View.VISIBLE);
-            bg(c, rv, "b_nd", s, "widget_btn");
-            bindItem(c, rv, "b_nd", nx);
-            // A weekly quota as a row of dots, lit for the times done.
-            int per = nx.optInt("per");
-            if (per > 0 && per <= 14) {
-                SpannableStringBuilder dots = new SpannableStringBuilder();
-                for (int i = 0; i < per; i++)
-                    span(dots, (i > 0 ? " " : "") + "\u25cf", new ForegroundColorSpan(i < nx.optInt("count") ? p[0] : 0x33FFFFFF));
-                rv.setTextViewText(id(c, "b_nq"), dots);
-                rv.setViewVisibility(id(c, "b_nq"), View.VISIBLE);
+
+        // ---- next up, and more open items
+        rv.setViewVisibility(id(c, "b_next"), next ? View.VISIBLE : View.GONE);
+        if (next) {
+            rv.setViewVisibility(id(c, "b_nd"), nx == null ? View.GONE : View.VISIBLE);
+            if (nx == null)
+                rv.setTextViewText(id(c, "b_nn"), count(s, "items") == 0 ? "Nothing due" : "All done \u2713");
+            else {
+                rv.setTextViewText(id(c, "b_nn"), nx.optString("name"));
+                bg(c, rv, "b_nd", s, "board_main");
+                bindItem(c, rv, "b_nd", nx);
             }
         }
-        for (int i = 0; i < 2; i++) {
-            JSONObject o = firstOpen(s, i + 1);
+        for (int i = 0; i < 4; i++) {
+            JSONObject o = i < more ? firstOpen(s, i + 1) : null;
             rv.setViewVisibility(id(c, "b_o" + i), o == null ? View.GONE : View.VISIBLE);
             if (o == null) continue;
             rv.setTextViewText(id(c, "b_on" + i), o.optString("name"));
-            int m = o.optInt("mins");
-            rv.setTextViewText(id(c, "b_os" + i), o.has("per") ? o.optInt("count") + "/" + o.optInt("per")
-                : m > 0 ? m + "M" : "");
             bindItem(c, rv, "b_ob" + i, o);
         }
-        // The stack in progress: a chip per habit, tap to tick.
-        JSONObject st = s.optJSONObject("stack");
-        JSONArray steps = st == null ? null : st.optJSONArray("steps");
-        rv.setViewVisibility(id(c, "b_stack"), steps == null || steps.length() == 0 ? View.GONE : View.VISIBLE);
-        if (steps != null) {
-            int done = 0, mins = 0, now = -1;
-            for (int i = 0; i < steps.length(); i++) {
-                JSONObject x = steps.optJSONObject(i);
-                if (x.optBoolean("done")) done++;
-                else if (now < 0) now = i;
-                mins += x.optInt("mins");
-            }
-            rv.setTextViewText(id(c, "b_sn"), (st.optString("name") + " stack").toUpperCase());
-            rv.setTextViewText(id(c, "b_sm"), done + " OF " + steps.length() + (mins > 0 ? " \u00b7 " + mins + " MIN" : ""));
+
+        // ---- the stack in progress: a chip per habit, tap to tick. Of a long
+        // one, the four around the habit you are at.
+        rv.setViewVisibility(id(c, "b_stack"), stack ? View.VISIBLE : View.GONE);
+        if (stack) {
+            int n = steps.length(), now = -1;
+            for (int i = n - 1; i >= 0; i--) if (!steps.optJSONObject(i).optBoolean("done")) now = i;
+            int from = Math.max(0, Math.min(now < 0 ? 0 : now - 1, n - 4));
             for (int i = 0; i < 4; i++) {
                 int cid = id(c, "b_c" + i);
-                JSONObject x = i < steps.length() ? steps.optJSONObject(i) : null;
-                rv.setViewVisibility(cid, x == null ? View.INVISIBLE : View.VISIBLE);
+                JSONObject x = from + i < n ? steps.optJSONObject(from + i) : null;
+                rv.setViewVisibility(cid, x == null ? View.GONE : View.VISIBLE);
                 if (x == null) continue;
                 boolean on = x.optBoolean("done");
-                rv.setTextViewText(cid, (on ? "\u2713 " : "") + x.optString("name"));
+                String says = (on ? "\u2713" : "") + x.optString("name");
+                rv.setTextViewText(cid, says);
+                fit(rv, cid, says.length() + (on ? 0.6f : 0), (size[0] - 54) / Math.min(4, n) - 9, 0.6f * k, 12, 7);
                 rv.setTextColor(cid, INK);
-                if (on) bg(c, rv, "b_c" + i, s, "widget_chip_on");
-                else if (i == now) bg(c, rv, "b_c" + i, s, "widget_chip_now");
-                else rv.setInt(cid, "setBackgroundResource", res(c, "drawable", "widget_chip"));
+                if (on) bg(c, rv, "b_c" + i, s, "board_on");
+                else if (from + i == now) bg(c, rv, "b_c" + i, s, "board_main");
+                else rv.setInt(cid, "setBackgroundResource", res(c, "drawable", "board_btn"));
                 String xid = x.optString("id"), sid = st.optString("id");
                 rv.setOnClickPendingIntent(cid, tap(c, code("step", xid, 0), "step", xid, sid, 0));
             }
         }
-        // Rate the next unrated measure.
-        JSONObject m = nextRate(s);
-        rv.setViewVisibility(id(c, "b_rate"), m == null ? View.GONE : View.VISIBLE);
-        if (m != null) {
-            rv.setTextViewText(id(c, "b_q"), "How\u2019s your " + m.optString("name") + "?");
-            rv.setTextViewText(id(c, "b_qn"), rated(s) + " OF " + count(s, "rates") + " RATED");
-            bindRate(c, rv, "b_v", m, s);
-        }
-        JSONObject t = s.optJSONObject("tenet");
-        rv.setViewVisibility(id(c, "b_tenet"), t == null ? View.GONE : View.VISIBLE);
-        if (t != null) rv.setTextViewText(id(c, "b_tenet"), "\u201c" + t.optString("text") + "\u201d \u2014 " + t.optString("name"));
         return rv;
+    }
+
+    // The largest text size, up to a limit, at which so many letters fit.
+    static void fit(RemoteViews rv, int view, float letters, float dp, float each, float max, float min) {
+        rv.setTextViewTextSize(view, android.util.TypedValue.COMPLEX_UNIT_SP,
+            Math.max(min, Math.min(max, dp / (each * Math.max(1, letters)))));
+    }
+
+    // The board's poster: the day's light turned well down, over one thin
+    // line that steps up at a slant, like the cards in the app.
+    static Bitmap heroArt(int[] cols, int[] pal, long seed, int wdp, int hdp) {
+        int w = 640, h = Math.max(160, Math.min(900, Math.round(640f * hdp / Math.max(1, wdp))));
+        Bitmap b = light(cols, seed, w, h, false);
+        Canvas cv = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, 0, h, 0x00080B13, 0xFF080B13, Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        float step = 26, x0 = w * 0.56f, low = h - 3, high = low - step;
+        Path edge = new Path();
+        edge.moveTo(0, low);
+        edge.lineTo(x0, low);
+        edge.lineTo(x0 + step, high);
+        edge.lineTo(w, high);
+        p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2);
+        p.setShader(new LinearGradient(0, 0, w, 0, withAlpha(pal[0], 0x80), withAlpha(pal[1], 0x1A), Shader.TileMode.CLAMP));
+        cv.drawPath(edge, p);
+        return b;
     }
 
     static RemoteViews next(Context c, JSONObject s) {
@@ -582,7 +649,7 @@ public class Widgets {
         rv.setTextViewText(id(c, "s_num"), Double.isNaN(week) ? "\u2014" : num(week));
         rv.setTextViewText(id(c, "s_delta"), Double.isNaN(delta) ? "" : (delta >= 0 ? "\u25b2 " : "\u25bc ") + num(Math.abs(delta)));
         rv.setTextColor(id(c, "s_delta"), !Double.isNaN(delta) && delta < 0 ? BAD : GOOD);
-        rv.setImageViewBitmap(id(c, "s_ring"), rings(c, s, 200, 0.04f, 0.018f));
+        rv.setImageViewBitmap(id(c, "s_ring"), rings(c, s, 200, 0.04f, 0.018f, false));
         return rv;
     }
 
@@ -611,7 +678,7 @@ public class Widgets {
         rv.setImageViewBitmap(id(c, "r_dots"), dots(c, rates, at, p[0]));
         rv.setOnClickPendingIntent(id(c, "r_prev"), tap(c, code("nav", "", -1), "nav", "", null, -1));
         rv.setOnClickPendingIntent(id(c, "r_next"), tap(c, code("nav", "", 1), "nav", "", null, 1));
-        bindRate(c, rv, "r_v", m, s);
+        bindRate(c, rv, "r_v", m, s, "widget_ghost", "widget_pick");
         return rv;
     }
 

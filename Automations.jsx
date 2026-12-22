@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { uid } from "./model";
+import { Panel, Door, Sheet } from "./Cards";
 import {
   activities,
   evaluate,
@@ -209,6 +210,7 @@ function Builder({ db, existing, save, close }) {
 }
 
 export default function Automations({ db, set, status, day, go, modal }) {
+  const [how, setHow] = useState(false);
   const rules = db.rules || [];
   const items = rules.map((r) => ({ ...evaluate(db, day, r, status), r }));
   const pending = items.filter((x) => x.state === "Ready" && !x.r.auto);
@@ -232,21 +234,45 @@ export default function Automations({ db, set, status, day, go, modal }) {
     );
   }
   return (
-    <div className={pending.length ? "grid pending-review" : "grid"}>
+    <div
+      className={
+        pending.length ? "grid links-page pending-review" : "grid links-page"
+      }
+    >
       <div>
-        <section>
-          <div className="row">
-            <h2>Activity links</h2>
+        <Panel
+          title="Activity links"
+          note={
+            items.length
+              ? items.length + (items.length > 1 ? " links" : " link")
+              : null
+          }
+          action={
             <button className="primary" onClick={() => edit()}>
               New link
             </button>
-          </div>
-          <p>
-            Link a phone signal, reading your affirmations, or a habit you check
-            off to another activity. Links run for today while ALIGN is open and
-            when you come back to it. Ask-first links also show as a yes/no
-            question on the ALIGN check and board widgets.
-          </p>
+          }
+        >
+          <Door onClick={() => setHow(true)}>How it works</Door>
+          <Sheet
+            open={how}
+            close={() => setHow(false)}
+            kicker="Activity links"
+            title="How it works"
+          >
+            <p>
+              Link a phone signal, reading your affirmations, or a habit you
+              check off to another activity. Links run for today while ALIGN is
+              open and when you come back to it. Ask-first links also show as a
+              yes/no question on the ALIGN check and board widgets.
+            </p>
+            <p>
+              Scheduled commitments and stack steps can be completed once per
+              link each day. Existing progress stays untouched. Skipping or
+              undoing silences that link for today. Automatic completions cannot
+              trigger another link.
+            </p>
+          </Sheet>
           {!items.length && (
             <article>
               <h3>Try a morning shortcut</h3>
@@ -291,11 +317,10 @@ export default function Automations({ db, set, status, day, go, modal }) {
           <button onClick={() => go("Settings")}>
             Phone tracking settings
           </button>
-        </section>
+        </Panel>
       </div>
       <div>
-        <section>
-          <h2>Review today</h2>
+        <Panel title="Review today">
           {!pending.length && <p>No suggestions waiting for approval.</p>}
           {pending.map(({ r, name, reason }) => (
             <article key={r.id}>
@@ -331,16 +356,7 @@ export default function Automations({ db, set, status, day, go, modal }) {
               )}
             </article>
           ))}
-        </section>
-        <section>
-          <h2>How it works</h2>
-          <p>
-            Scheduled commitments and stack steps can be completed once per link
-            each day. Existing progress stays untouched. Skipping or undoing
-            silences that link for today. Automatic completions cannot trigger
-            another link.
-          </p>
-        </section>
+        </Panel>
       </div>
     </div>
   );

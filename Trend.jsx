@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Panel } from "./Cards";
 
 // Smooth path through points (Catmull-Rom as cubic Béziers, clamped so the
 // curve never overshoots past the chart's top or bottom).
@@ -24,35 +25,33 @@ const W = 340,
   H = 190,
   PAD = { l: 18, r: 10, t: 12, b: 22 };
 
-// Measures as one multi-line trend chart. No numbers per point: the lines
-// show direction. Tap a name in the legend to hide or show its line; the
-// scale refits to what is left. The choice is kept on this device.
-const HIDDEN = "align.trend.hidden";
-const readHidden = () => {
+// Vitals as one multi-line trend chart. No numbers per point: the lines show
+// direction. Tap a name to see it alone, another to put it beside it, and a
+// lit one to let it go; the scale fits what is shown. With none picked, or
+// after Release, all of them are there. The choice is kept on this device.
+const PICKED = "align.trend.picked";
+const readPicked = () => {
   try {
-    return new Set(JSON.parse(localStorage.getItem(HIDDEN)) || []);
+    return JSON.parse(localStorage.getItem(PICKED)) || [];
   } catch {
-    return new Set();
+    return [];
   }
 };
 export function TrendChart({ data, colors, label, fmt }) {
-  const [hidden, setHidden] = useState(readHidden);
+  const [picked, setPicked] = useState(readPicked);
   const { days, lines: every } = data;
   if (!every.length) return null;
-  const lines = every.filter((l) => !hidden.has(l.id)),
-    toggle = (id) => {
-      const next = new Set(hidden);
-      if (next.has(id)) next.delete(id);
-      // Keep at least one line on the chart.
-      else if (lines.length > 1) next.add(id);
-      else return;
-      setHidden(next);
+  const only = every.filter((l) => picked.includes(l.id)),
+    lines = only.length ? only : every,
+    pick = (next) => {
+      setPicked(next);
       try {
-        localStorage.setItem(HIDDEN, JSON.stringify([...next]));
+        localStorage.setItem(PICKED, JSON.stringify(next));
       } catch {
         /* private mode: the choice lasts until the app closes */
       }
-    };
+    },
+    names = lines.map((l) => l.name).join(", ");
   const all = lines.flatMap((l) => l.points.map((p) => p[1]));
   if (!all.length) all.push(1, 5);
   // Fit the scale to the data, at least one point wide, inside 1-5.
@@ -73,64 +72,97 @@ export function TrendChart({ data, colors, label, fmt }) {
   const mid2 = Math.round(lo + hi) / 2,
     grid = mid2 > lo && mid2 < hi ? [lo, mid2, hi] : [lo, hi];
   return (
-    <figure className="trend">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-        {grid.map((g, i) => (
-          <g key={i}>
-            <line
-              x1={PAD.l}
-              x2={W - PAD.r}
-              y1={y(g)}
-              y2={y(g)}
-              className="trend-grid"
-            />
-            <text x={0} y={y(g) + 3} className="trend-tick">
-              {g.toFixed(1).replace(/\.0$/, "")}
-            </text>
-          </g>
-        ))}
-        {lines.map((l) => {
-          const pts = l.points.map(([i, v]) => [x(i), y(v)]),
-            d = smooth(pts, PAD.t, bottom),
-            last = pts[pts.length - 1];
-          return (
-            <g
-              key={l.id}
-              className="trend-line"
-              style={{ "--lc": colors[l.id] }}
-            >
-              {d && <path d={d} className="glow" />}
-              {d && <path d={d} className="stroke" pathLength="1" />}
-              {pts.length < 2 &&
-                pts.map((p, i) => (
-                  <circle key={i} cx={p[0]} cy={p[1]} r="3.5" />
-                ))}
-              {pts.length >= 2 && <circle cx={last[0]} cy={last[1]} r="3" />}
-            </g>
-          );
-        })}
-        <text x={PAD.l} y={H - 4} className="trend-tick">
-          {fmt(days[0])}
-        </text>
-        <text x={W - PAD.r} y={H - 4} className="trend-tick" textAnchor="end">
-          {days.length > 1 ? fmt(days[days.length - 1]) : ""}
-        </text>
-      </svg>
-      <figcaption className="legend-row">
-        {every.map((l) => (
+    <Panel
+      className="measures"
+      title="Vitals"
+      note={only.length ? "Only " + names : "Tap a name to see it alone"}
+      action={
+        only.length > 0 && (
           <button
-            key={l.id}
-            className="legend-item"
-            aria-pressed={!hidden.has(l.id)}
-            style={{ "--lc": colors[l.id] }}
-            onClick={() => toggle(l.id)}
+            className="release"
+            aria-label="Release the filter"
+            onClick={() => pick([])}
           >
-            <i aria-hidden="true" />
-            {l.name}
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+              <path d="M3 5h15l-6 7v7l-3-2v-5zM16 15l5 5M21 15l-5 5" />
+            </svg>
+            Release
           </button>
-        ))}
-      </figcaption>
-    </figure>
+        )
+      }
+    >
+      <figure className="trend">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label={`${label}: ${names}`}
+        >
+          {grid.map((g, i) => (
+            <g key={i}>
+              <line
+                x1={PAD.l}
+                x2={W - PAD.r}
+                y1={y(g)}
+                y2={y(g)}
+                className="trend-grid"
+              />
+              <text x={0} y={y(g) + 3} className="trend-tick">
+                {g.toFixed(1).replace(/\.0$/, "")}
+              </text>
+            </g>
+          ))}
+          {lines.map((l) => {
+            const pts = l.points.map(([i, v]) => [x(i), y(v)]),
+              d = smooth(pts, PAD.t, bottom),
+              last = pts[pts.length - 1];
+            return (
+              <g
+                key={l.id}
+                className="trend-line"
+                style={{ "--lc": colors[l.id] }}
+              >
+                {d && <path d={d} className="glow" />}
+                {d && <path d={d} className="stroke" pathLength="1" />}
+                {pts.length < 2 &&
+                  pts.map((p, i) => (
+                    <circle key={i} cx={p[0]} cy={p[1]} r="3.5" />
+                  ))}
+                {pts.length >= 2 && <circle cx={last[0]} cy={last[1]} r="3" />}
+              </g>
+            );
+          })}
+          <text x={PAD.l} y={H - 4} className="trend-tick">
+            {fmt(days[0])}
+          </text>
+          <text x={W - PAD.r} y={H - 4} className="trend-tick" textAnchor="end">
+            {days.length > 1 ? fmt(days[days.length - 1]) : ""}
+          </text>
+        </svg>
+        <figcaption
+          className="legend-row"
+          data-only={only.length > 0 || undefined}
+        >
+          {every.map((l) => (
+            <button
+              key={l.id}
+              className="legend-item"
+              aria-pressed={only.includes(l)}
+              style={{ "--lc": colors[l.id] }}
+              onClick={() =>
+                pick(
+                  only.includes(l)
+                    ? only.filter((o) => o !== l).map((o) => o.id)
+                    : [...only.map((o) => o.id), l.id],
+                )
+              }
+            >
+              <i aria-hidden="true" />
+              {l.name}
+            </button>
+          ))}
+        </figcaption>
+      </figure>
+    </Panel>
   );
 }
 
