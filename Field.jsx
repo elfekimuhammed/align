@@ -176,22 +176,29 @@ function program(scope) {
   };
 }
 
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-let source = null;
-function start(cv, here, failed) {
+export const rgb = (hex) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+// Hand a canvas to a program in a worker of its own, or run the program on
+// this thread where that isn't possible (or `here` asks for it).
+const sources = new Map();
+export function hand(name, program, cv, here, failed) {
   if (!here && cv.transferControlToOffscreen && typeof Worker === "function")
     try {
-      source ||= URL.createObjectURL(
-        new Blob(
-          [
-            "const receive = (" +
-              program.toString() +
-              ")(self);\nonmessage = (e) => receive(e.data);",
-          ],
-          { type: "text/javascript" },
-        ),
-      );
-      const worker = new Worker(source),
+      if (!sources.has(program))
+        sources.set(
+          program,
+          URL.createObjectURL(
+            new Blob(
+              [
+                "const receive = (" +
+                  program.toString() +
+                  ")(self);\nonmessage = (e) => receive(e.data);",
+              ],
+              { type: "text/javascript" },
+            ),
+          ),
+        );
+      const worker = new Worker(sources.get(program), { name }),
         off = cv.transferControlToOffscreen();
       // If the worker can't run, draw on a fresh canvas on this thread.
       worker.onerror = () => {
@@ -220,7 +227,7 @@ export default function Field({ colors, motion, paused = false }) {
   // One worker for the canvas's lifetime.
   useEffect(() => {
     const cv = ref.current,
-      l = start(cv, here, () => setHere(true)),
+      l = hand("dots", program, cv, here, () => setHere(true)),
       reduce = matchMedia("(prefers-reduced-motion: reduce)");
     link.current = {
       ...l,

@@ -10,6 +10,7 @@ import {
 import React, {
   useState,
   useEffect,
+  useCallback,
   useRef,
   useDeferredValue,
   startTransition,
@@ -17,9 +18,13 @@ import React, {
 import { createRoot } from "react-dom/client";
 import "./fonts.css";
 import "./style.css";
+import "./poster.css";
 import Field from "./Field";
 import { colorOf, UNLINKED, SERIES } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
+import Glow from "./Glow";
+import { getStage } from "./Stage";
+import { addFaces } from "./posters";
 import { Meter, Count, trend } from "./Signals";
 import {
   breakdown,
@@ -1004,15 +1009,21 @@ function Today({
     <>
       {db.tenets.some(active) && (
         <button
-          className="affirm-cta"
+          className={record.read ? "affirm-cta read" : "affirm-cta"}
           aria-label="Read your tenets"
-          onClick={affirm}
+          onPointerDown={getStage}
+          onClick={() => affirm(0)}
         >
           <small>
-            Affirmations · {plural(db.tenets.filter(active).length, "tenet")}
+            Affirmations ·{" "}
+            {record.read
+              ? "✓ read" + (record.read > 1 ? ` ${record.read} times` : "")
+              : plural(db.tenets.filter(active).length, "tenet")}
           </small>
-          <b>Read your tenets</b>
-          <span>One at a time, to start the day in the right mood.</span>
+          <b>{record.read ? "Read them again" : "Read your tenets"}</b>
+          {!record.read && (
+            <span>One at a time, to start the day in the right mood.</span>
+          )}
           <i aria-hidden="true">→</i>
         </button>
       )}
@@ -1030,7 +1041,7 @@ function Today({
             <small>of {fmtMin(planned)} today</small>
           </div>
           <div className="budget-bar" aria-hidden="true">
-            <i style={{ width: ((planned - left) / planned) * 100 + "%" }} />
+            <i style={{ transform: `scaleX(${(planned - left) / planned})` }} />
           </div>
           {startBy && (
             <p>
@@ -1349,7 +1360,7 @@ function Today({
               <div className="track">
                 <i
                   style={{
-                    width: (rated / (measures.length || 1)) * 100 + "%",
+                    transform: `scaleX(${rated / (measures.length || 1)})`,
                   }}
                 />
               </div>
@@ -1428,6 +1439,15 @@ function Today({
                   <h3>{t.name}</h3>
                   <p>{t.detail}</p>
                 </div>
+                {/* Opens the affirmations at this one. */}
+                <button
+                  className="tenet-open"
+                  aria-label={"Read " + t.name}
+                  onPointerDown={getStage}
+                  onClick={() => affirm(i + 1)}
+                >
+                  →
+                </button>
               </article>
             ))}
             {!db.tenets.some(active) && (
@@ -2004,7 +2024,7 @@ function Stacks({ db, edit, update, record, mark, modal, day }) {
             </div>
             {steps.length > 0 && (
               <div className="stack-bar" aria-hidden="true">
-                <i style={{ width: (ticked / steps.length) * 100 + "%" }} />
+                <i style={{ transform: `scaleX(${ticked / steps.length})` }} />
               </div>
             )}
             <ol className="checklist">
@@ -2597,6 +2617,33 @@ function load() {
   } catch {}
   return null;
 }
+// Work that nobody is waiting to see (saving, the widgets) runs once the
+// result of a tap is on screen, not before it. It never waits past the app
+// being put away.
+function useAfterPaint(work, deps) {
+  useEffect(() => {
+    let done = false,
+      timer;
+    const run = () => {
+        if (done) return;
+        done = true;
+        work();
+      },
+      away = () => document.hidden && run();
+    if (document.hidden) return run();
+    const frame = requestAnimationFrame(() => (timer = setTimeout(run)));
+    document.addEventListener("visibilitychange", away);
+    addEventListener("pagehide", run);
+    return () => {
+      done = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", away);
+      removeEventListener("pagehide", run);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
 function App() {
   const [db, set] = useState(load),
     status = useTracking(set),
@@ -2607,7 +2654,10 @@ function App() {
     [dialog, modal] = useState(null),
     [err, warn] = useState(false),
     [randomHue, setRandomHue] = useState(() => pickIndex()),
-    [affirming, setAffirming] = useState(false);
+    // Which poster the affirmations opened on, or null when closed.
+    [affirming, setAffirming] = useState(null),
+    reading = affirming != null,
+    closeAffirm = useCallback(() => setAffirming(null), []);
   // The header, tab bar and title switch at once on a tap; the page body
   // follows from a background render that yields to the browser, so the
   // title's glitch starts right away instead of after the new page is built.
@@ -2623,15 +2673,53 @@ function App() {
       );
     return () => clearTimeout(id);
   }, []);
-  // On Random, drift to a new gradient every 40 seconds while the app is open.
-  const drifting = (db?.palette ?? RANDOM) === RANDOM && !!db?.motion;
+  // The affirmations' light and typefaces are made ready ahead of time too,
+  // so opening them is only a matter of showing them.
+  const tenets = !!db?.tenets.some(active);
+  useEffect(() => {
+    if (!warm || !tenets) return;
+    const later = window.requestIdleCallback || ((f) => setTimeout(f, 200)),
+      id = setTimeout(
+        () =>
+          later(() => {
+            getStage();
+            later(addFaces);
+          }),
+        600,
+      );
+    return () => clearTimeout(id);
+  }, [warm, tenets]);
+  // On Random, drift to a new gradient about every 40 seconds while the app
+  // is open. Changing every colour takes the phone a moment, so it waits for
+  // a pause: never under a finger, while typing or scrolling, or while the
+  // affirmations or a sheet are up.
+  const drifting =
+    (db?.palette ?? RANDOM) === RANDOM && !!db?.motion && !reading && !dialog;
   useLivePalette(resolve(db?.palette ?? RANDOM, randomHue)[1], !!db?.motion);
   useEffect(() => {
     if (!drifting) return;
-    const id = setInterval(() => {
-      if (!document.hidden) setRandomHue((i) => pickIndex(i));
-    }, 40000);
-    return () => clearInterval(id);
+    let id,
+      last = 0;
+    const touch = () => (last = Date.now()),
+      signs = ["pointerdown", "touchmove", "wheel", "scroll", "keydown"],
+      wait = (ms) => {
+        id = setTimeout(() => {
+          const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(
+            document.activeElement?.tagName,
+          );
+          if (!document.hidden && (typing || Date.now() - last < 4000))
+            return wait(3000);
+          if (!document.hidden) setRandomHue((i) => pickIndex(i));
+          wait(40000);
+        }, ms);
+      },
+      how = { capture: true, passive: true };
+    signs.forEach((e) => addEventListener(e, touch, how));
+    wait(40000);
+    return () => {
+      clearTimeout(id);
+      signs.forEach((e) => removeEventListener(e, touch, how));
+    };
   }, [drifting]);
   useEffect(() => {
     const tick = () => {
@@ -2644,7 +2732,7 @@ function App() {
       document.removeEventListener("visibilitychange", tick);
     };
   }, []);
-  useEffect(() => {
+  useAfterPaint(() => {
     if (!db) return;
     try {
       localStorage.setItem(key, JSON.stringify(db));
@@ -2660,15 +2748,14 @@ function App() {
     if (!db) return;
     window.alignOpen = () => {
       const what = window.AlignNative?.takeOpen?.();
-      if (what === "affirm" && db.tenets.some((t) => !t.archived))
-        setAffirming(true);
+      if (what === "affirm" && db.tenets.some(active)) setAffirming(0);
     };
     window.alignOpen();
     return () => delete window.alignOpen;
   }, [db]);
   // Keep the home-screen widget current, and apply taps made on it.
   const lastWidget = useRef(null);
-  useEffect(() => {
+  useAfterPaint(() => {
     if (!db || !window.AlignNative?.widget) return;
     const left = planItems(db, today, db.days[today] || {}).reduce(
         (t, x) => t + x.left,
@@ -2743,6 +2830,11 @@ function App() {
         manual(prev, day, { actual: r.actual, done: r.done }),
       );
     });
+  // Every tenet has gone by once more today.
+  const markRead = () =>
+    set((prev) =>
+      manual(prev, today, { read: (prev.days[today]?.read || 0) + 1 }),
+    );
   const pending = (db.rules || []).filter(
     (r) => !r.auto && evaluate(db, today, r, status).state === "Ready",
   ).length;
@@ -2759,7 +2851,12 @@ function App() {
   useEffect(() => {
     window.alignBack = () => {
       if (dialog) return (modal(null), true);
-      if (affirming) return (setAffirming(false), true);
+      // Leaves the way Finish does.
+      if (reading)
+        return (
+          dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })),
+          true
+        );
       if (selected) return (select(""), true);
       const prev = trail.current.pop() || (page !== "Today" && "Today");
       if (!prev) return false;
@@ -2813,7 +2910,11 @@ function App() {
   }[page];
   return (
     <div className={db.motion ? "app" : "app still"}>
-      <div className="backdrop" aria-hidden="true" />
+      <Glow
+        colors={hue[1]}
+        motion={db.motion}
+        paused={reading || db.name == null}
+      />
       <header>
         <div className="wrap row">
           <strong>
@@ -2864,7 +2965,7 @@ function App() {
           <span>Hue: {hue[0]}</span>
         </div>
       </div>
-      <main className="wrap" data-stale={view !== page || undefined}>
+      <main className="wrap">
         {err && (
           <p role="alert">
             Storage full. Export a backup now. Changes may be lost.
@@ -2874,7 +2975,7 @@ function App() {
           <Field
             colors={hue[1]}
             motion={db.motion}
-            paused={affirming || db.name == null || !!dialog}
+            paused={reading || db.name == null || !!dialog}
           />
           <div>
             {["Library", "Settings", "Automations"].includes(page) ? (
@@ -2988,7 +3089,7 @@ function App() {
               edit,
               modal,
               nav: go,
-              affirm: () => setAffirming(true),
+              affirm: setAffirming,
               hideSetup: () => update("setupHidden", true),
               pick: select,
               today,
@@ -3015,7 +3116,7 @@ function App() {
         </Keep>
       </main>
       {dialog && <Modal close={() => modal(null)}>{dialog}</Modal>}
-      {!affirming && db.name != null && (
+      {!reading && db.name != null && (
         <QuickNote
           save={(text, tone) =>
             set((prev) =>
@@ -3034,8 +3135,15 @@ function App() {
           }
         />
       )}
-      {affirming && (
-        <Affirm db={db} colors={hue[1]} close={() => setAffirming(false)} />
+      {reading && (
+        <Affirm
+          db={db}
+          day={today}
+          colors={hue[1]}
+          start={affirming}
+          read={markRead}
+          close={closeAffirm}
+        />
       )}
       {db.name == null && (
         <Welcome

@@ -171,6 +171,7 @@ export function validate(db) {
             (record(o) &&
               Object.values(o).every((n) => Number.isSafeInteger(n) && n >= 0)),
         ) &&
+        (v.read == null || (Number.isSafeInteger(v.read) && v.read >= 0)) &&
         typeof (v.note ?? "") === "string" &&
         (v.notes == null ||
           (Array.isArray(v.notes) &&
@@ -426,6 +427,33 @@ export function weekCount(db, c, day) {
   for (let i = 0; i < 7; i++)
     if (isDone(c, db.days[shift(start, i)]?.actual?.[c.id])) n++;
   return n;
+}
+// What the last seven days say for a tenet, as a short line for its poster:
+// how often it was kept, or how it was rated. Only good news; otherwise "".
+export function proof(db, tenet, day) {
+  const days = Array.from({ length: 14 }, (_, i) => db.days[shift(day, -i)]),
+    mine = (x) => !x.archived && x.tags.includes(tenet.id),
+    kept = db.commitments
+      .filter(mine)
+      .map((c) => [
+        c.name,
+        days.slice(0, 7).filter((d) => isDone(c, d?.actual?.[c.id])).length,
+      ])
+      .filter(([, n]) => n),
+    times = kept.reduce((t, [, n]) => t + n, 0);
+  if (times > 1)
+    return (
+      (kept.length > 1 ? "Kept " : kept[0][0] + " ") + times + "× in 7 days"
+    );
+  const points = db.points.filter(mine),
+    mean = (span) =>
+      span.flatMap((d) => points.map((p) => d?.ratings?.[p.id])).filter(score),
+    now = mean(days.slice(0, 7)),
+    then = mean(days.slice(7));
+  if (now.length < 3) return "";
+  if (avg(now) >= 4) return avg(now).toFixed(1) + " of 5 in 7 days";
+  const up = then.length < 3 ? 0 : avg(now) - avg(then);
+  return up >= 0.2 ? "Up " + up.toFixed(1) + " on the week before" : "";
 }
 // Where a weekly quota stands on a day: done this week (today included),
 // still to do, the days left in the week counting today, and whether today

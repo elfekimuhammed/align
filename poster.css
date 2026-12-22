@@ -1,0 +1,745 @@
+/* Affirmations: a run of light posters, one per tenet. Light.js draws the
+   light into one canvas; these rules set the words over it. The face, sizes
+   and colours of a poster come from posters.js as variables. */
+@property --tone {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #5ef6ff;
+}
+/* While the posters cover the page, it is not drawn. */
+:root[data-affirm] .app > :not(.affirm) {
+  visibility: hidden;
+}
+:root[data-affirm] .app::after {
+  display: none;
+}
+.affirm.poster {
+  background: #030614;
+  animation-duration: 0.35s;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Leaving: a quick fade, a touch of zoom. */
+.affirm.poster.closing {
+  pointer-events: none;
+  animation: away 0.3s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes away {
+  to {
+    opacity: 0;
+    scale: 1.02;
+  }
+}
+.poster .affirm-top {
+  z-index: 1;
+  pointer-events: none;
+  padding: 10px 12px 10px 28px;
+}
+.poster .affirm-top small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(233, 238, 247, 0.75);
+  animation: words-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.poster .affirm-top button {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-color: transparent;
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(233, 238, 247, 0.62);
+}
+.aff-auto i {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.poster .aff-auto[aria-pressed="true"] {
+  color: #fff;
+}
+.aff-auto[aria-pressed="true"] i {
+  background: color-mix(in srgb, var(--tone) 70%, #fff);
+  box-shadow: 0 0 10px var(--tone);
+}
+.lights {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.lights canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* Without WebGL: soft glows in the poster's colours, crossfading. */
+.lights.flat canvas {
+  display: none;
+}
+.lights.flat i {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      55% 36% at var(--fx) var(--fy),
+      color-mix(in srgb, var(--l2) 70%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      70% 45% at calc(100% - var(--fx)) calc(100% - var(--fy)),
+      color-mix(in srgb, var(--l1) 40%, transparent),
+      transparent 75%
+    ),
+    linear-gradient(165deg, var(--g0), var(--g1));
+}
+.lights.flat i.on {
+  animation: fade 1.2s ease both;
+}
+.affirm .grain {
+  position: absolute;
+  inset: -40px;
+  pointer-events: none;
+  opacity: 0.2;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.affirm .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Progress: a thin line per card along the foot. */
+.aff-progress {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+.aff-progress i {
+  flex: 1;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.aff-progress i::after {
+  content: "";
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.7s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.aff-progress i[data-on]::after {
+  transform: scaleX(1);
+}
+
+/* ---------- the words ---------- */
+
+/* The whole screen takes taps; the words lie over it. */
+.surface {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.words {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 74px 28px calc(122px + env(safe-area-inset-bottom));
+  pointer-events: none;
+  /* When the first letter starts: just after the light sets off. */
+  --wd: 90ms;
+}
+.words h2,
+.words b {
+  margin: 0;
+  font:
+    var(--s) var(--w) var(--fs) / var(--lh) var(--f),
+    sans-serif;
+  letter-spacing: var(--ls);
+  text-transform: none;
+}
+/* Lit from above: white running into the poster's tone. The padding gives
+   letters that lean out of their box somewhere to be painted. */
+.words h2 .ch,
+.words h2 .w {
+  display: inline-block;
+  padding: 0.14em 0.12em;
+  margin: -0.14em -0.12em;
+  background: linear-gradient(
+    180deg,
+    #fff 35%,
+    color-mix(in srgb, var(--tone) 55%, #fff)
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.words.whole h2 .w {
+  padding: 0.3em 0.4em;
+  margin: -0.3em -0.4em;
+}
+.words h2 {
+  max-width: var(--mw);
+}
+.words .wd {
+  display: inline-block;
+  white-space: nowrap;
+}
+.words p {
+  margin: 18px 0 0;
+  max-width: var(--pm);
+  font:
+    var(--ps) var(--pw) var(--pz) / var(--plh) var(--pf),
+    Georgia,
+    serif;
+  color: color-mix(in srgb, var(--tone) 16%, #f3f5fa);
+}
+.words p .w {
+  display: inline-block;
+}
+.words .kicker {
+  margin-bottom: 14px;
+  font: var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tone) 55%, #fff);
+}
+
+/* Low: near the foot, the line beneath. */
+.words.l-low {
+  justify-content: flex-end;
+}
+/* High: near the top. */
+.words.l-high {
+  padding-top: calc(var(--vh) * 11);
+}
+/* Corner: set to the right, near the foot. */
+.words.l-corner {
+  justify-content: flex-end;
+  align-items: flex-end;
+  text-align: right;
+}
+/* Center: under a light, in the middle. */
+.words.l-center {
+  align-items: center;
+  text-align: center;
+  justify-content: flex-start;
+  padding-top: calc(var(--vh) * 52);
+}
+/* Split: the name above the light, the line below it, on the other side. */
+.words.l-split {
+  padding-top: calc(var(--vh) * 10);
+}
+.words.l-split p {
+  margin: auto 0 0 auto;
+  text-align: right;
+}
+/* Side: the line up top beside a rule, the name standing up the side. */
+.words.l-side p {
+  order: -1;
+  margin: 8px 0 0;
+  padding-left: 14px;
+  border-left: 1px solid color-mix(in srgb, var(--tone) 70%, #fff);
+}
+.words.l-side h2 {
+  margin-top: auto;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  white-space: nowrap;
+}
+.words.l-side h2 .ch,
+.words.l-side h2 .w {
+  padding: 0.12em 0.14em;
+  margin: -0.12em -0.14em;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tone) 55%, #fff),
+    #fff 65%
+  );
+}
+.words.l-side .kicker {
+  margin: 14px 0 0;
+}
+/* Ring: inside the ring of light (its centre sits at 32% of the height). */
+.words.l-ring {
+  bottom: auto;
+  height: calc(var(--vh) * 64);
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.words.l-ring p {
+  margin-top: 10px;
+  max-width: 200px;
+  font-size: calc(var(--pz) * 0.8);
+}
+.words.l-ring .kicker {
+  margin-bottom: 8px;
+  font-size: 9px;
+}
+/* Orbit: the line runs round and round inside the ring. */
+.words.l-orbit {
+  padding: 0;
+}
+.l-orbit .orbit {
+  position: absolute;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+}
+.orbit svg {
+  grid-area: 1 / 1;
+  overflow: visible;
+  animation:
+    orbit-in 0.9s var(--wd) cubic-bezier(0.16, 1, 0.3, 1) both,
+    orbit 70s linear infinite;
+}
+.orbit text {
+  font:
+    var(--ps) var(--pw) var(--px) var(--pf),
+    Georgia,
+    serif;
+  letter-spacing: 0.02em;
+  fill: color-mix(in srgb, var(--tone) 22%, #f3f5fa);
+}
+.orbit .hub {
+  grid-area: 1 / 1;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+.orbit .kicker {
+  font-size: 8px;
+  letter-spacing: 0.14em;
+}
+@keyframes orbit-in {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Tilt: everything on a slant. */
+.words.l-tilt {
+  justify-content: flex-end;
+  rotate: -11deg;
+  padding-bottom: calc(var(--vh) * 21);
+  padding-left: 34px;
+}
+/* Tower: the letters stand one on another. */
+.words.l-tower h2 {
+  line-height: 0.98;
+  text-align: center;
+}
+.words.l-tower .wd {
+  display: grid;
+  justify-items: center;
+}
+.words.l-tower h2 .ch {
+  letter-spacing: 0;
+}
+.words.l-tower {
+  justify-content: flex-start;
+}
+.words.l-tower p {
+  position: absolute;
+  right: 28px;
+  bottom: calc(122px + env(safe-area-inset-bottom));
+  max-width: 44%;
+  text-align: right;
+}
+.words.l-tower .kicker {
+  display: none;
+}
+/* Stairs: each letter a step below the last. */
+.words.l-stairs {
+  padding-top: calc(var(--vh) * 9);
+}
+.words.l-stairs h2 {
+  white-space: nowrap;
+  height: calc(var(--fs) * var(--lh));
+}
+.words.l-stairs h2 .ch {
+  position: relative;
+  top: calc(var(--i) * 0.36em);
+}
+.words.l-stairs p {
+  /* In the corner the steps leave free. */
+  position: absolute;
+  left: 28px;
+  top: calc(var(--vh) * 9 + var(--fs) * (1.7 + var(--n) * 0.17));
+  max-width: 44%;
+}
+/* Spread: the letters stand apart, edge to edge. */
+.words.l-spread {
+  align-items: stretch;
+  padding-top: calc(var(--vh) * 25);
+}
+.words.l-spread .wd {
+  display: flex;
+  justify-content: space-between;
+}
+.words.l-spread h2 {
+  letter-spacing: 0;
+}
+.words.l-spread p {
+  margin: 14px auto 0;
+  text-align: center;
+}
+.words.l-spread .kicker {
+  text-align: center;
+}
+/* Echo: the name with its outlines above and below. */
+.words.l-echo {
+  justify-content: flex-end;
+}
+.echoes {
+  position: relative;
+  padding: calc(var(--fs) * var(--lh) * 1.72) 0;
+}
+.echoes b {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--tone) 60%, #fff);
+  opacity: calc(0.62 - max(var(--k), -1 * var(--k)) * 0.19);
+  transform: translateY(calc(-50% + var(--k) * 86%));
+  animation: echo-out 0.9s calc(var(--wd) + 0.12s) cubic-bezier(0.16, 1, 0.3, 1)
+    both;
+}
+@keyframes echo-out {
+  from {
+    opacity: 0;
+    transform: translateY(-50%);
+  }
+}
+.echoes h2 {
+  white-space: nowrap;
+}
+/* Marquee: the name runs across in one band. */
+.words.l-marquee {
+  padding-inline: 0;
+  padding-top: calc(var(--vh) * 57);
+}
+.words.l-marquee .band {
+  white-space: nowrap;
+  animation: words-in 0.8s var(--wd) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.band .run {
+  display: inline-flex;
+  animation: run var(--t) linear infinite;
+}
+.band b {
+  display: block;
+  padding-right: 0.28em;
+  color: #fff;
+}
+.band b[data-hollow] {
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--tone) 55%, #fff);
+}
+@keyframes run {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.words.l-marquee p,
+.words.l-marquee .kicker {
+  margin-inline: 28px;
+}
+/* Arch: the name along the rim of light. */
+.words.l-arch {
+  align-items: center;
+  text-align: center;
+  padding-top: calc(var(--vh) * 52);
+}
+.words.l-arch h2 {
+  position: absolute;
+  inset: 0;
+}
+.l-arch svg {
+  overflow: visible;
+  animation: arch-in 1s var(--wd) cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: 50% 160%;
+}
+.l-arch text {
+  fill: #fff;
+}
+@keyframes arch-in {
+  from {
+    opacity: 0;
+    transform: rotate(-7deg);
+  }
+}
+/* Quote: the line is the poster; the name signs it. */
+.words.l-quote {
+  justify-content: flex-end;
+}
+.words.l-quote .say {
+  font:
+    var(--ps) var(--pw) var(--fs) / var(--plh) var(--pf),
+    Georgia,
+    serif;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+/* ---------- how they arrive ---------- */
+
+.words > .kicker,
+.hub > .kicker {
+  animation: words-in 0.6s var(--wd) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.words .ch,
+.words .w {
+  animation: a-rise 0.7s calc(var(--wd) + var(--i) * var(--st))
+    cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.words p .w {
+  animation-name: a-line;
+  animation-delay: calc(var(--wd) + 0.16s + var(--i) * var(--st));
+}
+@keyframes a-line {
+  from {
+    opacity: 0;
+    translate: 0 0.5em;
+  }
+}
+@keyframes a-rise {
+  from {
+    opacity: 0;
+    translate: 0 0.7em;
+  }
+}
+/* Out of a blur, all at once: one blur for the name, not one per letter. */
+.e-focus h2 .set {
+  display: block;
+  animation: a-focus 0.7s var(--wd) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.e-focus h2 .ch,
+.e-focus h2 .w {
+  animation-name: a-clear;
+}
+@keyframes a-focus {
+  from {
+    filter: blur(12px);
+    scale: 1.04;
+  }
+}
+@keyframes a-clear {
+  from {
+    opacity: 0;
+  }
+}
+.e-drop h2 .ch,
+.e-drop h2 .w {
+  animation-name: a-drop;
+}
+@keyframes a-drop {
+  from {
+    opacity: 0;
+    translate: 0 -0.9em;
+    rotate: calc(var(--x, 0) * 30deg);
+  }
+}
+.e-track h2 .ch,
+.e-track h2 .w {
+  animation-name: a-track;
+  animation-duration: 0.9s;
+  animation-delay: var(--wd);
+}
+@keyframes a-track {
+  from {
+    opacity: 0;
+    translate: calc(var(--m, 0) * 0.42em) 0;
+  }
+}
+.words.l-side.e-track h2 .ch {
+  animation-name: a-track-up;
+}
+@keyframes a-track-up {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--m, 0) * 0.42em);
+  }
+}
+.words.l-tower.e-track h2 .ch {
+  animation-name: a-track-up;
+}
+.e-flip h2 .ch,
+.e-flip h2 .w {
+  animation-name: a-flip;
+  transform-origin: 50% 90%;
+}
+@keyframes a-flip {
+  from {
+    opacity: 0;
+    transform: perspective(500px) rotateX(-100deg);
+  }
+}
+.e-scatter h2 .ch,
+.e-scatter h2 .w {
+  animation-name: a-scatter;
+  animation-duration: 0.95s;
+}
+@keyframes a-scatter {
+  from {
+    opacity: 0;
+    translate: calc(var(--x, 0) * 3.4em) calc(var(--y, 0.4) * 3.4em);
+    rotate: calc(var(--y, 0) * 140deg);
+  }
+}
+.e-grow h2 .ch,
+.e-grow h2 .w {
+  animation-name: a-grow;
+}
+@keyframes a-grow {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+/* The words being left lift away as one, quickly. */
+.words.leaving {
+  animation: words-out 0.34s cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+@keyframes words-out {
+  to {
+    opacity: 0;
+    translate: 0 -14px;
+    scale: 1.02;
+  }
+}
+
+/* ---------- buttons ---------- */
+
+.affirm.poster .affirm-tap,
+.aff-end,
+.aff-back {
+  position: absolute;
+  bottom: calc(36px + env(safe-area-inset-bottom));
+  transform: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(10, 14, 30, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  font: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 0.3s,
+    border-color 0.3s,
+    color 0.3s;
+}
+.affirm.poster .affirm-tap {
+  left: auto;
+  right: 20px;
+  padding-right: 18px;
+  color: #fff;
+  border-color: color-mix(in srgb, var(--tone) 45%, rgba(255, 255, 255, 0.2));
+}
+.aff-end {
+  left: 20px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.aff-back {
+  right: 134px;
+  width: 46px;
+  padding: 0;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+.affirm.poster .affirm-tap:hover,
+.aff-end:hover,
+.aff-back:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+.affirm.poster .affirm-tap i {
+  width: 16px;
+  height: 1px;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  position: relative;
+  transition: translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.affirm.poster .affirm-tap:hover i {
+  translate: 3px 0;
+}
+.affirm.poster .affirm-tap i::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-top: 1px solid #fff;
+  border-right: 1px solid #fff;
+  transform: rotate(45deg);
+}
+.aff-back i {
+  width: 8px;
+  height: 8px;
+  margin-left: 3px;
+  border-left: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+.affirm.still *,
+.affirm.still *::before,
+.affirm.still *::after {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .affirm *,
+  .affirm *::before,
+  .affirm *::after {
+    animation: none !important;
+  }
+}
