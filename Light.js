@@ -855,8 +855,9 @@ const LEVELS = [
 // null without WebGL, and calls opts.fail() if its shaders will not build.
 //   size(w, h): the canvas's size in CSS pixels.
 //   open(looks, {motion}): show these posters, from the first.
-//   go(i, {x, y, kind}): move to poster i from a tap at x, y (0..1 of the
-//     screen), by the named move or one at random.
+//   go(i, {x, y, kind, among}): move to poster i from a tap at x, y (0..1 of
+//     the screen), by the named move, or one at random (from among, if given).
+//   mood(i, to): how poster i feels, 0..1: a dim ember to a blaze.
 //   touch(x, y, on): a finger on the light.
 //   run(on): draw, or pause (the page is hidden, or the posters closed).
 //   draw(ms): draw one frame by hand, with opts.manual.
@@ -1053,16 +1054,37 @@ export function createLight(canvas, opts = {}) {
     recent = [],
     lit = -1e9, // when the live poster's light was last worked out
     finger = { x: 0.5, y: 0.5, k: 0, on: false, dx: 0, dy: 0, tx: 0, ty: 0 };
+  // How a poster feels, 0 to 1, if it has a mood (looks[i].mood, then mood()):
+  // low is a thin, dim ember, high is wide and blazing. It eases to where it
+  // is going (to) as frames are drawn.
+  let moods = [];
+  const feel = (st, m) => {
+    const gain = 0.24 * 9 ** m;
+    for (let k = 0; k < N; k++) st.c[k * 4 + 3] *= gain;
+    for (let c = 0; c < 3; c++) {
+      // The glow around the light opens up more than its core.
+      st.s[c] *= 0.72 + (0.3 + 0.25 * c) * m;
+      st.ga[c] *= 0.5 + m;
+      st.gb[c] *= 0.5 + m;
+    }
+  };
   // Generators are made as posters come up.
-  const gen = (i) => (gens[i] ||= lightOf(looks[i]));
+  const gen = (i) =>
+    (gens[i] ||= ((light) => (time, aspect, out) => {
+      light(time, aspect, out);
+      if (moods[i]) feel(out, moods[i].k);
+    })(lightOf(looks[i])));
 
   // A move at random, not one of the last few. A closed shape is never
   // poured, for its loop would fold on the way, nor is a frozen frame.
   const closed = (i) => ["ring", "knot", "spiral"].includes(looks[i].kind);
-  const choose = (from, to, frozen) => {
-    const can = Object.keys(MOVES).filter((k) =>
+  // among: the moves that would suit, if any of them can be made.
+  const choose = (from, to, frozen, among) => {
+    const all = Object.keys(MOVES).filter((k) =>
         k === "pour" ? !frozen && !closed(from) && !closed(to) : moves[k],
       ),
+      apt = among ? all.filter((k) => among.includes(k)) : all,
+      can = apt.length ? apt : all,
       fresh = can.filter((k) => !recent.includes(k)),
       pool = fresh.length ? fresh : can,
       total = pool.reduce((s, k) => s + MOVES[k].w, 0);
@@ -1335,7 +1357,14 @@ export function createLight(canvas, opts = {}) {
       f.dx += (vx * 0.5 - f.dx) * 0.2;
       f.dy += (vy * 0.5 - f.dy) * 0.2;
     }
-    const busy = move || f.k || now - opened < REVEAL_MS;
+    let moving = false;
+    for (const m of moods)
+      if (m && m.k !== m.to) {
+        moving = true;
+        m.k += (m.to - m.k) * 0.13;
+        if (Math.abs(m.to - m.k) < 0.004) m.k = m.to;
+      }
+    const busy = move || f.k || moving || now - opened < REVEAL_MS;
     if (now - drawn > (busy ? 6 : 30)) {
       drawn = now;
       render(now);
@@ -1381,6 +1410,7 @@ export function createLight(canvas, opts = {}) {
     open(list, o = {}) {
       looks = list;
       gens = [];
+      moods = list.map((l) => l.mood != null && { k: l.mood, to: l.mood });
       motion = o.motion !== false;
       cur = o.start || 0;
       move = null;
@@ -1413,7 +1443,13 @@ export function createLight(canvas, opts = {}) {
         move = null;
         cur = from;
       } else [left, live] = [live, left];
-      move = plan(at.kind || choose(from, i, frozen), from, i, at, now);
+      move = plan(
+        at.kind || choose(from, i, frozen, at.among),
+        from,
+        i,
+        at,
+        now,
+      );
       move.frozen = frozen;
       // The arriving poster has to be there on the first frame.
       if (move.kind !== "pour") {
@@ -1423,6 +1459,14 @@ export function createLight(canvas, opts = {}) {
       }
       lit = now;
       kick();
+    },
+    mood(i, to) {
+      moods[i] ||= { k: to, to };
+      moods[i].to = to;
+      if (motion) return;
+      moods[i].k = to;
+      lit = -1e9;
+      if (ready && live && on) render(performance.now());
     },
     touch(x, y, down) {
       if (down && !finger.on && finger.k < 0.05)

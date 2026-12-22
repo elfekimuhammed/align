@@ -22,6 +22,7 @@ import "./poster.css";
 import Field from "./Field";
 import { colorOf, UNLINKED, SERIES } from "./colors";
 import { Affirm, Welcome } from "./Affirm";
+import { Evening } from "./Evening";
 import Glow from "./Glow";
 import { getStage } from "./Stage";
 import { addFaces } from "./posters";
@@ -50,6 +51,7 @@ import {
   shift,
   score,
   avg,
+  isEvening,
   scheduled,
   due,
   isDone,
@@ -962,6 +964,8 @@ function Today({
   modal,
   nav,
   affirm,
+  evening,
+  checkIn,
   hideSetup,
   pick,
   today,
@@ -988,6 +992,11 @@ function Today({
     ),
     ratings = record.ratings || {},
     rated = measures.filter((x) => score(ratings[x.id])).length;
+  // Vitals the evening check-in would ask about, and what the day came to.
+  const vitals = measures.filter(active),
+    open = vitals.filter((x) => ratings[x.id] == null).length,
+    looking = evening && day === today && vitals.length > 0,
+    given = vitals.map((x) => ratings[x.id]).filter(score);
   // Commitments always list here; one that is also a habit in a stack
   // ticks in both places at once.
   const commitments = db.commitments.filter(
@@ -1008,9 +1017,32 @@ function Today({
   }
   return (
     <>
+      {looking && (
+        <button
+          className={open ? "affirm-cta dusk" : "affirm-cta dusk read"}
+          aria-label="Evening check-in"
+          onPointerDown={getStage}
+          onClick={checkIn}
+        >
+          <small>
+            Evening check-in ·{" "}
+            {open
+              ? plural(open, "vital")
+              : given.length
+                ? `✓ a ${avg(given).toFixed(1)} day`
+                : "✓ done"}
+          </small>
+          <b>{open ? "How was today?" : "Go over it again"}</b>
+          {open > 0 && <span>One tap for each, and the light answers.</span>}
+          <i aria-hidden="true">→</i>
+        </button>
+      )}
       {db.tenets.some(active) && (
         <button
-          className={record.read ? "affirm-cta read" : "affirm-cta"}
+          className={
+            // In the evening the check-in comes first.
+            record.read || looking ? "affirm-cta read" : "affirm-cta"
+          }
           aria-label="Read your tenets"
           onPointerDown={getStage}
           onClick={() => affirm(0)}
@@ -1022,7 +1054,7 @@ function Today({
               : plural(db.tenets.filter(active).length, "tenet")}
           </small>
           <b>{record.read ? "Read them again" : "Read your tenets"}</b>
-          {!record.read && (
+          {!record.read && !looking && (
             <span>One at a time, to start the day in the right mood.</span>
           )}
           <i aria-hidden="true">→</i>
@@ -1350,7 +1382,18 @@ function Today({
             title="Daily vitals"
             action={<button onClick={() => manage("points")}>Customize</button>}
           >
-            <p>5 means I handled it the way I wanted.</p>
+            <div className="row lead">
+              <p>5 means I handled it the way I wanted.</p>
+              {vitals.length > 0 && (
+                <button
+                  aria-label="Rate the vitals one at a time"
+                  onPointerDown={getStage}
+                  onClick={checkIn}
+                >
+                  One by one <i aria-hidden="true">→</i>
+                </button>
+              )}
+            </div>
             <div
               className={
                 measures.length && rated === measures.length
@@ -2565,7 +2608,8 @@ function Settings({ status, db, update, replace, hue }) {
         </label>
         <p>
           With a bedtime set, Today tells you when to start so everything with a
-          time on it still fits.
+          time on it still fits. The evening check-in comes up four hours before
+          it.
         </p>
       </Panel>
       <TrackingSettings status={status} />
@@ -2684,8 +2728,15 @@ function App() {
     [randomHue, setRandomHue] = useState(() => pickIndex()),
     // Which poster the affirmations opened on, or null when closed.
     [affirming, setAffirming] = useState(null),
-    reading = affirming != null,
-    closeAffirm = useCallback(() => setAffirming(null), []);
+    // The day the evening check-in is open for, which it keeps even past the
+    // rollover; and whether it is time for it.
+    [checking, setChecking] = useState(null),
+    [evening, setEvening] = useState(() => !!db && isEvening(db)),
+    reading = affirming != null || checking != null,
+    closePosters = useCallback(
+      () => (setAffirming(null), setChecking(null)),
+      [],
+    );
   // The header, tab bar and title switch at once on a tap; the page body
   // follows from a background render that yields to the browser, so the
   // title's glitch starts right away instead of after the new page is built.
@@ -2701,11 +2752,11 @@ function App() {
       );
     return () => clearTimeout(id);
   }, []);
-  // The affirmations' light and typefaces are made ready ahead of time too,
-  // so opening them is only a matter of showing them.
-  const tenets = !!db?.tenets.some(active);
+  // The posters' light and typefaces are made ready ahead of time too, so
+  // opening them is only a matter of showing them.
+  const posters = !!db?.tenets.some(active) || !!db?.points.some(active);
   useEffect(() => {
-    if (!warm || !tenets) return;
+    if (!warm || !posters) return;
     const later = window.requestIdleCallback || ((f) => setTimeout(f, 200)),
       id = setTimeout(
         () =>
@@ -2716,7 +2767,7 @@ function App() {
         600,
       );
     return () => clearTimeout(id);
-  }, [warm, tenets]);
+  }, [warm, posters]);
   // On Random, drift to a new gradient about every 40 seconds while the app
   // is open. Changing every colour takes the phone a moment, so it waits for
   // a pause: never under a finger, while typing or scrolling, or while the
@@ -2751,15 +2802,18 @@ function App() {
   }, [drifting]);
   useEffect(() => {
     const tick = () => {
-      if (!document.hidden) clock(dayOf());
+      if (document.hidden) return;
+      clock(dayOf());
+      setEvening(!!db && isEvening(db));
     };
+    tick();
     const id = setInterval(tick, 15000);
     document.addEventListener("visibilitychange", tick);
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, []);
+  }, [db?.dayEnds]);
   useAfterPaint(() => {
     if (!db) return;
     try {
@@ -2862,6 +2916,15 @@ function App() {
   const markRead = () =>
     set((prev) =>
       manual(prev, today, { read: (prev.days[today]?.read || 0) + 1 }),
+    );
+  // An answer in the evening check-in. The page under it can take its time.
+  const rate = (id, v) =>
+    startTransition(() =>
+      set((prev) =>
+        manual(prev, checking, {
+          ratings: { ...prev.days[checking]?.ratings, [id]: v },
+        }),
+      ),
     );
   const pending = (db.rules || []).filter(
     (r) => !r.auto && evaluate(db, today, r, status).state === "Ready",
@@ -3135,6 +3198,8 @@ function App() {
               modal,
               nav: go,
               affirm: setAffirming,
+              evening,
+              checkIn: () => setChecking(day),
               hideSetup: () => update("setupHidden", true),
               pick: select,
               today,
@@ -3180,14 +3245,24 @@ function App() {
           }
         />
       )}
-      {reading && (
+      {checking != null && (
+        <Evening
+          db={db}
+          day={checking}
+          today={today}
+          colors={hue[1]}
+          rate={rate}
+          close={closePosters}
+        />
+      )}
+      {affirming != null && (
         <Affirm
           db={db}
           day={today}
           colors={hue[1]}
           start={affirming}
           read={markRead}
-          close={closeAffirm}
+          close={closePosters}
         />
       )}
       {db.name == null && (

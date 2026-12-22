@@ -1652,6 +1652,29 @@ form .row label {
 .affirm-cta.read > i {
   animation: none;
 }
+/* the evening's card: its light comes from below */
+.affirm-cta.dusk {
+  background:
+    radial-gradient(
+      90% 120% at 82% 130%,
+      color-mix(in srgb, var(--c2) 42%, transparent),
+      transparent 70%
+    ),
+    #0a0f18;
+}
+/* a line of text with a button beside it */
+.lead {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.lead p {
+  margin: 0;
+}
+.lead button {
+  flex: none;
+}
 /* a tenet on Today opens its poster */
 .tenet {
   position: relative;

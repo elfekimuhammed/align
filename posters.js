@@ -1,6 +1,5 @@
 // What each affirmation poster looks like: where its words sit, the shape of
 // its light, its typeface, how its letters arrive, and its colours.
-import { colorOf } from "./colors";
 import { rgb, rng } from "./Light";
 import faces from "./posters.css?inline";
 
@@ -535,12 +534,9 @@ export const ENTERS = [
 
 const PICKS = Object.keys(TEMPLATES),
   FACES = Object.keys(TYPES),
-  // Rounds drawn ahead: each round round the tenets gets new light.
-  ROUNDS = 20,
   // Extra colours the light may borrow, and deep grounds to set it on.
   EXTRA = ["#7b4dff", "#ff4fd8", "#3de0ff", "#3d5bff", "#ff8a5b"].map(rgb),
   GROUNDS = ["#040a24", "#0b0626", "#031a22", "#12061c", "#020b1f"].map(rgb);
-export const rounds = ROUNDS;
 
 // Whether a placement can carry these words.
 export function suits(layout, name, line) {
@@ -555,13 +551,31 @@ export function suits(layout, name, line) {
   return true;
 }
 
-// One look per poster: the intro, then each tenet, round after round. Each
-// draws a template, a face and an arrival that have not come up lately, and
-// random colours around its tenet's own, so no round looks like the last.
-// words: the [name, line] of the intro and of each tenet.
-export function looksFor(db, tenets, words, colors, seed) {
-  const n = tenets.length,
-    r = rng(seed),
+// The evening check-in keeps the foot of the screen (px) for its scale, so
+// there the words and the light both have to end above it. The second list is
+// for placements that need a screen tall enough.
+const EVENING = [
+  "high-wave high-flow high-limb stairs-wave ring orbit-ring spread-knot spread-limb arch-limb",
+  "split-wave split-knot low-flow low-arc low-spiral corner-flow corner-knot center-crescent center-spiral",
+].map((x) => x.split(" "));
+export const evening = (H, foot) => {
+  const names = EVENING.slice(0, H * 0.48 - foot > 150 ? 2 : 1).flat();
+  return (p) => names.includes(p);
+};
+
+// One look per poster. Each draws a template, a face and an arrival that have
+// not come up lately, and random colours around its own tone, so no two look
+// alike. words: the [name, line] of each card, and tones: its colour, or null
+// for one of the palette's. The run is `count` posters long, card(i) being
+// the card on the i-th; only: which templates may be used.
+export function looksFor(
+  words,
+  tones,
+  colors,
+  seed,
+  { count = words.length, card = (i) => i, only = () => true } = {},
+) {
+  const r = rng(seed),
     pick = (xs) => xs[Math.floor(r() * xs.length)],
     pal = colors.map(rgb),
     out = [],
@@ -577,20 +591,16 @@ export function looksFor(db, tenets, words, colors, seed) {
     },
     place = fresh(7),
     face = fresh(9),
-    enter = fresh(3);
-  for (let i = 0; i <= n * ROUNDS; i++) {
-    const k = i > 0 ? ((i - 1) % n) + 1 : 0,
-      x = k ? tenets[k - 1] : null,
-      [name, line] = words[k],
-      tone = x ? rgb(colorOf(db, x.id)) : pick(pal),
+    enter = fresh(3),
+    // What each card can be set in is the same every round.
+    fits = words.map(([name, line]) =>
+      PICKS.filter((p) => only(p) && suits(TEMPLATES[p].layout, name, line)),
+    );
+  for (let i = 0; i < count; i++) {
+    const k = card(i),
+      tone = tones[k] || pick(pal),
       others = [...pal, ...EXTRA].filter((c) => c.join() !== tone.join()),
-      template =
-        TEMPLATES[
-          place(
-            PICKS.filter((p) => suits(TEMPLATES[p].layout, name, line)),
-            (p) => TEMPLATES[p].layout,
-          )
-        ],
+      template = TEMPLATES[place(fits[k], (p) => TEMPLATES[p].layout)],
       type = face(FACES.filter((f) => !TYPES[f].no?.includes(template.layout)));
     out.push({
       ...template,

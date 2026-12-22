@@ -62,6 +62,31 @@ try {
   await dialog.waitFor({ state: "detached" });
   await click("Stress 5");
   await click("Mood Skip");
+  // One at a time: starts at the first vital still open, moves on by itself,
+  // and what was given stays if you stop halfway.
+  await click("Rate the vitals one at a time");
+  const evening = page.getByRole("dialog", { name: "Evening check-in" });
+  await evening.getByRole("group", { name: "Rate Drive" }).waitFor();
+  await evening.getByRole("button", { name: "Drive 4" }).click();
+  await evening.getByRole("group", { name: "Rate Discipline" }).waitFor();
+  await page.keyboard.press("2");
+  await evening.getByRole("group", { name: "Rate Health" }).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  assert.equal(
+    await evening
+      .getByRole("button", { name: "Discipline 2" })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
+  await evening.getByRole("button", { name: "Finish" }).click();
+  await evening.waitFor({ state: "detached" });
+  assert.equal(
+    await page.getByLabel("Drive 4").getAttribute("aria-pressed"),
+    "true",
+  );
+  // Tapping a number again clears it.
+  await click("Drive 4");
+  await click("Discipline 2");
   await click("Library");
   // Wait for the page switch to finish: Today's setup card also has a
   // "New tenet" button until it is hidden.

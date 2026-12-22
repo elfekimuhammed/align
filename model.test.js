@@ -28,6 +28,8 @@ import {
   fmtMin,
   dayOf,
   syncTenets,
+  isEvening,
+  dayLine,
   proof,
   stackDue,
   inStack,
@@ -1089,4 +1091,55 @@ test("a tenet's poster only brings good news from the last seven days", () => {
   };
   assert.equal(proof(db, t, day), "");
   assert.equal(proof({ ...db, tenets: [] }, { id: "none" }, day), "");
+});
+
+test("the evening starts four hours before bedtime", () => {
+  const at = (h, m = 0) => new Date(2026, 5, 10, h, m);
+  assert.equal(isEvening({}, at(17, 59)), false);
+  assert.equal(isEvening({}, at(18)), true);
+  // Past midnight is still the same evening, until the day turns over.
+  assert.equal(isEvening({}, at(3, 59)), true);
+  assert.equal(isEvening({}, at(4)), false);
+  assert.equal(isEvening({ dayEnds: "23:30" }, at(19, 29)), false);
+  assert.equal(isEvening({ dayEnds: "23:30" }, at(19, 30)), true);
+  assert.equal(isEvening({ dayEnds: "01:00" }, at(20, 59)), false);
+  assert.equal(isEvening({ dayEnds: "01:00" }, at(21)), true);
+  // A bedtime after the rollover belongs to the evening before.
+  assert.equal(isEvening({ dayEnds: "05:00" }, at(12)), false);
+  assert.equal(isEvening({ dayEnds: "05:00" }, at(0)), true);
+});
+test("a day said in a line", () => {
+  const db = initial(),
+    day = dayOf(),
+    point = (id) => ({ id, name: id, tags: [] });
+  db.points = ["Calm", "Focus", "Health"].map(point);
+  db.commitments = [{ ...point("run"), target: 1 }];
+  const say = (ratings, then, actual) =>
+    dayLine(
+      {
+        ...db,
+        days: {
+          [day]: { ratings, actual },
+          [shift(day, -1)]: { ratings: then },
+        },
+      },
+      day,
+    );
+  assert.equal(
+    dayLine({ ...db, days: {} }, day),
+    "Nothing to add. Tomorrow is new.",
+  );
+  assert.equal(
+    say({ Calm: 5, Focus: 3, Health: 4 }, undefined, { run: 1 }),
+    "A 4.0 day. Calm stood out. 1 commitment kept.",
+  );
+  // Only the vitals rated on both days are compared; a skip is no rating.
+  assert.equal(
+    say({ Calm: 4, Focus: 4, Health: 0 }, { Calm: 3, Health: 5 }),
+    "A 4.0 day, 1.0 up on yesterday.",
+  );
+  assert.equal(
+    say({ Calm: 1, Focus: 2 }, { Calm: 3, Focus: 2 }),
+    "A 1.5 day, 1.0 down on yesterday. Tomorrow is new.",
+  );
 });
