@@ -178,9 +178,9 @@ export const Words = memo(function Words({
         <Split text={line} />
       </p>
     ),
-    head = (kicker || proof) && (
-      <small className="kicker">{kicker || proof}</small>
-    );
+    // The orbit has no room to say more.
+    said = kicker || (look.layout !== "orbit" && proof),
+    head = said && <small className="kicker">{said}</small>;
   let body;
   if (look.layout === "quote")
     // The line speaks; the name signs it.

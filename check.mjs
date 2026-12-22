@@ -52,6 +52,14 @@ try {
   await dialog.getByText(/Round 2/).waitFor();
   await click("Finish");
   await dialog.waitFor({ state: "detached" });
+  // Reading them all is kept with the day, and a tenet opens its own poster.
+  await page.getByText("✓ read").waitFor();
+  await click("Read Ambition");
+  await dialog.getByText(/^Tenet 02/).waitFor();
+  await page.keyboard.press("ArrowLeft");
+  await dialog.getByText(/^Tenet 01/).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
   await click("Stress 5");
   await click("Mood Skip");
   await click("Library");

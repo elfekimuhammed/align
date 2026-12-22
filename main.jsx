@@ -33,6 +33,7 @@ import {
   moods,
   trends,
   punch,
+  readings,
 } from "./breakdown";
 import { TrendChart, Columns, Punch } from "./Trend";
 import { widgetState, applyWidget } from "./widget";
@@ -1369,7 +1370,11 @@ function Today({
               </small>
             </div>
             {measures.map((x) => (
-              <article className="measure" key={x.id}>
+              <article
+                className="measure"
+                key={x.id}
+                data-unrated={ratings[x.id] == null || undefined}
+              >
                 <div>
                   <h3>{x.name}</h3>
                   <p>{x.detail || getTags(db, x)}</p>
@@ -2245,6 +2250,7 @@ const Analysis = React.memo(function Analysis({ db, day }) {
     lines = trends(db, dates, measureList),
     // Commitments and stacks as a punch card of the period's last 5 weeks.
     card = punch(db, dates, day, { due, isDone, stackDue, stackDone }),
+    reads = readings(db, dates, day),
     keptBy = Object.fromEntries(kept.map((k) => [k.id, k])),
     punchRows = card.rows.map((r) => {
       const c = db.commitments.find((x) => x.id === r.id),
@@ -2417,7 +2423,29 @@ const Analysis = React.memo(function Analysis({ db, day }) {
           <div className="row readout-head">
             <h2>Commitments & stacks</h2>
           </div>
-          <Punch rows={punchRows} days={card.days} fmt={fmtShort} />
+          <Punch
+            rows={
+              reads
+                ? [
+                    {
+                      id: "read",
+                      name: "Tenets",
+                      color: "var(--c1)",
+                      ...reads,
+                    },
+                    ...punchRows,
+                  ]
+                : punchRows
+            }
+            days={card.days}
+            fmt={fmtShort}
+          />
+          {reads?.lift && (
+            <p className="readout-note">
+              Days you read your affirmations average {reads.lift.on.toFixed(1)}
+              ; days you didn't, {reads.lift.off.toFixed(1)}.
+            </p>
+          )}
         </div>
       )}
       <SignalAnalysis
@@ -2543,8 +2571,8 @@ function Settings({ status, db, update, replace, hue }) {
       <TrackingSettings status={status} />
       <Panel title="Appearance">
         <p>
-          Random fades to a new colour gradient every 40 seconds while you use
-          ALIGN. Tap the logo to shuffle now. Current: {hue}.
+          Random fades to a new colour gradient about every 40 seconds while you
+          use ALIGN. Tap the logo to shuffle now. Current: {hue}.
         </p>
         <div className="swatches">
           {[[RANDOM], ...PALETTES].map(([name, colors]) => (
@@ -2961,11 +2989,28 @@ function App() {
       </header>
       <div className="strip">
         <div className="wrap row">
-          <span>{err ? "Save failed" : strip}</span>
+          {!err &&
+          page === "Today" &&
+          live.some((x) => record.ratings?.[x.id] == null) ? (
+            <button
+              className="strip-go"
+              aria-label={strip + ". Go to the next one to rate"}
+              onClick={() =>
+                document.querySelector("[data-unrated]")?.scrollIntoView({
+                  block: "center",
+                  behavior: db.motion ? "smooth" : "auto",
+                })
+              }
+            >
+              {strip} <i aria-hidden="true">↓</i>
+            </button>
+          ) : (
+            <span>{err ? "Save failed" : strip}</span>
+          )}
           <span>Hue: {hue[0]}</span>
         </div>
       </div>
-      <main className="wrap">
+      <main className="wrap" data-stale={view !== page || undefined}>
         {err && (
           <p role="alert">
             Storage full. Export a backup now. Changes may be lost.

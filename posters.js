@@ -6,14 +6,16 @@ import faces from "./posters.css?inline";
 
 // ---------- text ----------
 
-// Letters, as a reader sees them (an accent or emoji stays whole).
-export const graphemes = (s) =>
-  typeof Intl.Segmenter === "function"
-    ? Array.from(
-        new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s),
-        (g) => g.segment,
-      )
-    : [...s];
+// Letters, as a reader sees them (an accent or emoji stays whole). Plain
+// Latin needs no looking up, and the segmenter is slow to make, so it is made
+// once, if at all.
+let cutter = null;
+export const graphemes = (s) => {
+  if (/^[ -~\u00a0-\u024f]*$/.test(s) || typeof Intl.Segmenter !== "function")
+    return [...s];
+  cutter ||= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return Array.from(cutter.segment(s), (g) => g.segment);
+};
 // Scripts whose letters stand apart; joined scripts such as Arabic arrive
 // word by word instead, so their letters stay joined.
 export const APART =

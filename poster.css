@@ -301,7 +301,8 @@
 }
 .words.l-ring .kicker {
   margin-bottom: 8px;
-  font-size: 9px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
 }
 /* Orbit: the line runs round and round inside the ring. */
 .words.l-orbit {

@@ -220,6 +220,21 @@ strong {
   white-space: nowrap;
   overflow: hidden;
 }
+.strip-go {
+  height: 100%;
+  min-height: 0;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.strip-go i {
+  font-style: normal;
+}
 nav {
   gap: 4px;
   align-self: stretch;
