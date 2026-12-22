@@ -2,23 +2,17 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 // ---------- a card ----------
-// `note` says where it stands, under its title; `done` (0 to 1) fills the
-// thin line under its header.
-export function Panel({ title, note, done, action, className, children }) {
+// `note` says where it stands, under its title; `full`, that all of it is done.
+export function Panel({ title, note, full, action, className, children }) {
   return (
     <section className={className}>
-      <div className={done === 1 ? "row head full" : "row head"}>
+      <div className={full ? "row head full" : "row head"}>
         <div>
           <h2>{title}</h2>
           {note && <small>{note}</small>}
         </div>
         {action && <div className="head-do">{action}</div>}
       </div>
-      {done != null && (
-        <div className="head-bar" aria-hidden="true">
-          <i style={{ transform: `scaleX(${done})` }} />
-        </div>
-      )}
       {children}
     </section>
   );

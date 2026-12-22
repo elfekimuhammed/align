@@ -1449,56 +1449,25 @@ form .row label {
   border-color: var(--c1);
   color: var(--ink);
 }
-/* plan a weekly quota for today: a target, lit when it is on */
-.plan-pill {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--c1) 28%, var(--line));
+/* plan a weekly quota for today */
+.commit > .plan-pill {
+  min-width: 0;
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  background: var(--well);
   color: var(--mut);
-  transition:
-    color 0.25s,
-    border-color 0.25s,
-    background-color 0.25s;
-}
-.plan-pill i {
-  width: 18px;
-  height: 18px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  position: relative;
-  transition: background-color 0.25s;
-}
-.plan-pill i::after {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  background: var(--c1);
-  transform: scale(0);
-  transition: transform 0.36s var(--spring);
+  font: var(--mono);
+  letter-spacing: 0;
 }
 .plan-pill[aria-pressed="true"] {
-  border-style: solid;
-  border-color: color-mix(in srgb, var(--c1) 70%, transparent);
-  background: color-mix(in srgb, var(--c1) 10%, transparent);
-  color: var(--ink);
-}
-.plan-pill[aria-pressed="true"] i {
-  color: var(--c1);
-}
-.plan-pill[aria-pressed="true"] i::after {
-  transform: scale(1);
+  background: color-mix(in srgb, var(--c1) 14%, transparent);
+  color: color-mix(in srgb, var(--c1) 70%, #fff);
 }
 .plan-pill.must[aria-pressed="true"] {
-  border-color: color-mix(in srgb, #ffb86b 70%, transparent);
-  background: color-mix(in srgb, #ffb86b 9%, transparent);
-}
-.plan-pill.must[aria-pressed="true"] i {
+  background: #ffb86b1f;
   color: #ffb86b;
-}
-.plan-pill.must[aria-pressed="true"] i::after {
-  background: #ffb86b;
 }
 .stepper {
   display: inline-flex;
@@ -1825,14 +1794,6 @@ form .row label {
 }
 .commit > button {
   position: relative;
-}
-.commit.just > button::after {
-  content: "";
-  position: absolute;
-  inset: -2px;
-  border: 2px solid var(--c1);
-  pointer-events: none;
-  animation: ring 0.6s var(--out) both;
 }
 @keyframes ring {
   from {
@@ -4052,8 +4013,7 @@ section article {
   padding: 16px 0;
   border-top-color: var(--hair);
 }
-.head + article,
-.head-bar + article {
+.head + article {
   border-top: 0;
 }
 section > p {
@@ -4086,7 +4046,7 @@ section > p {
   min-width: 6px;
   overflow: hidden;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--tc) 38%, #1a2130);
+  background: linear-gradient(var(--tc), var(--tc)) center / 100% 3px no-repeat;
 }
 .budget-bar > i > i {
   display: block;
@@ -4279,21 +4239,6 @@ section > p {
   margin: auto;
   stroke-width: 1.6;
 }
-.head-bar {
-  height: 3px;
-  margin: 4px 0 10px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--hair);
-}
-.head-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: linear-gradient(90deg, var(--c1), var(--c2));
-  transform-origin: left;
-  transition: transform 0.5s var(--out);
-}
 .head .early {
   margin: 0 0 0 8px;
 }
@@ -4354,26 +4299,11 @@ h3 > .more {
   flex: 1;
   min-width: 0;
 }
-.commit-open {
-  display: block;
-  width: 100%;
-  padding: 0;
-  text-align: left;
-  white-space: normal;
-  font: inherit;
-  letter-spacing: 0;
-  color: inherit;
-}
 /* cards in Library and Stacks */
 .lib-card {
   align-items: center;
   gap: 8px;
   padding: 6px 10px 6px 16px !important;
-}
-.lib-card > .chip {
-  flex: none;
-  padding: 8px 14px;
-  min-height: 42px;
 }
 .lib-card > .icon-btn {
   flex: none;
@@ -4471,21 +4401,6 @@ h3 > .more {
   font: var(--mono);
   color: var(--mut);
 }
-.commit > .plan-pill {
-  min-width: 42px;
-  width: 42px;
-  min-height: 44px;
-  border: 0;
-  background: none;
-}
-.commit > .chip,
-.lib-card > .chip {
-  min-width: 76px;
-  min-height: 44px;
-  border: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
 .chip.go {
   background: color-mix(in srgb, var(--c1) 15%, #1a2130);
   color: color-mix(in srgb, var(--c1) 55%, #fff);
@@ -4499,16 +4414,15 @@ h3 > .more {
 }
 .ring circle {
   fill: none;
-  stroke: color-mix(in srgb, var(--tc) 30%, #1a2130);
-  stroke-width: 3;
+  stroke: var(--tc);
+  stroke-width: 1.4;
   stroke-linecap: round;
   transform: rotate(-90deg);
   transform-origin: center;
-  transition: stroke 0.35s;
+  transition: stroke-width 0.35s var(--out);
 }
-.ring circle[data-on],
-.ring[data-done] circle {
-  stroke: var(--tc);
+.ring circle[data-on] {
+  stroke-width: 4;
 }
 .ring .point {
   stroke: none;
@@ -4553,9 +4467,6 @@ h3 > .more {
 }
 .cleared-card:not(.open) {
   padding-bottom: 10px;
-}
-.cleared-card .head-bar {
-  display: none;
 }
 .fold {
   min-width: 40px;
@@ -4828,4 +4739,141 @@ section .numeral {
       transparent 68%
     );
   }
+}
+
+/* ---------- to do is thin, done is thick ----------
+   The same clear colour either way: a colour dimmed on a dark card only turns
+   to mud. */
+.tick {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.commit > .tick {
+  min-width: 0;
+  min-height: 0;
+}
+/* Its reach: from the card's edge to the name, and the height of the row. */
+.tick::after {
+  content: "";
+  position: absolute;
+  inset: -12px -6px -12px -20px;
+}
+.tick .ring {
+  display: block;
+}
+.tick:active .ring {
+  transform: scale(0.9);
+}
+.tick .ring {
+  transition: transform 0.3s var(--spring);
+}
+.commit.just .ring {
+  animation: stamp 0.42s var(--spring);
+}
+.mins {
+  flex: none;
+  margin-left: auto;
+  font: var(--mono);
+  font-style: normal;
+  white-space: nowrap;
+  color: var(--mut);
+}
+.commit > .commit-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+  letter-spacing: 0;
+  color: inherit;
+}
+.commit-open > span {
+  flex: 1;
+  min-width: 0;
+}
+.tray-row .commit-open > span {
+  flex: 0 1 auto;
+}
+
+/* ---------- a rated vital is one line ---------- */
+.measure {
+  position: relative;
+}
+.measure.folded {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 6px 0;
+}
+.vital {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+/* The whole line opens it. */
+.folded .vital::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.level {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--mono);
+  color: var(--mut);
+}
+.level i {
+  width: 16px;
+  height: 3px;
+  border-radius: 3px;
+  background: #ffffff1f;
+}
+.level i[data-on] {
+  height: 6px;
+  background: linear-gradient(90deg, var(--c1), var(--c2));
+}
+.level b {
+  width: 22px;
+  text-align: right;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tick .ring {
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--tc) 9%, transparent) 60%,
+    transparent 64%
+  );
+}
+.ring text {
+  fill: var(--ink);
+  stroke: none;
+}
+.tray-row > .ghost,
+.tray-row > .ghost[aria-pressed="true"] {
+  border-color: transparent;
+  color: var(--mut);
+  font: var(--mono);
+  letter-spacing: 0;
+}
+/* The pill looks slim; a finger still finds it. */
+.plan-pill::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px;
 }

@@ -79,7 +79,14 @@ try {
   await dialog.getByText(/^Tenet 01/).waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
+  // A rated vital folds to a line, and the next one stays where it was.
+  const mood = page.getByRole("button", { name: "Mood 3", exact: true });
+  await mood.scrollIntoViewIfNeeded();
+  const at = (await mood.boundingBox()).y;
   await click("Stress 5");
+  await page.getByRole("button", { name: "Stress: 5", exact: true }).waitFor();
+  await page.locator(".measure.folded").waitFor();
+  assert.ok(Math.abs((await mood.boundingBox()).y - at) < 1);
   await click("Mood Skip");
   // One at a time: starts at the first vital still open, moves on by itself,
   // and what was given stays if you stop halfway.
@@ -102,16 +109,15 @@ try {
   await evening.getByRole("group", { name: "Rate Health" }).waitFor();
   await evening.getByRole("button", { name: "Finish" }).click();
   await evening.waitFor({ state: "detached" });
+  // A rated vital is one line. A tap opens it, and a number tapped again
+  // clears it.
+  await click("Drive: 4");
   assert.equal(
     await page.getByLabel("Drive 4").getAttribute("aria-pressed"),
     "true",
   );
-  assert.equal(
-    await page.getByLabel("Discipline 2").getAttribute("aria-pressed"),
-    "true",
-  );
-  // Tapping a number again clears it.
   await click("Drive 4");
+  await click("Discipline: 2");
   await click("Discipline 2");
   await click("Library");
   // Wait for the page switch to finish: Today's setup card also has a
@@ -214,13 +220,14 @@ try {
   const file = await (await download).path();
   page.on("dialog", (d) => d.accept());
   await click("Today");
+  await click("Stress: 5");
   await click("Stress 1");
   await click("Settings");
   await page.locator("input[type=file]").setInputFiles(file);
   await click("Today");
   // The restore reads the file asynchronously: wait for its rating.
   await page
-    .locator('[aria-label="Stress 5"][aria-pressed="true"]')
+    .getByRole("button", { name: "Stress: 5", exact: true })
     .filter({ visible: true })
     .waitFor();
   console.log("passed");

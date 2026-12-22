@@ -387,16 +387,29 @@ function Setup({ db, edit, nav, hide }) {
 // transforms move, and only for what is on screen.
 function useGlide(on) {
   const box = useRef(null),
+    fixed = useRef(null),
     before = useRef(null),
     places = () =>
       new Map(
         [
           ...(box.current?.querySelectorAll(
-            ":scope > * > *, .cgroup, .commit",
+            ":scope > * > *, .cgroup, .commit, .measure",
           ) || []),
         ].map((el) => [el, el.getBoundingClientRect().top]),
       );
   useLayoutEffect(() => {
+    const still = fixed.current;
+    fixed.current = null;
+    if (still?.el.isConnected) {
+      // The page scrolls by as much as this one would have moved.
+      scrollBy({
+        top: still.el.getBoundingClientRect().top - still.top,
+        behavior: "instant",
+      });
+      requestAnimationFrame(
+        () => (document.documentElement.style.overflowAnchor = ""),
+      );
+    }
     const was = before.current;
     before.current = null;
     if (!was) return;
@@ -422,7 +435,14 @@ function useGlide(on) {
       run.onfinish = run.oncancel = () => (panel.style.clipPath = "");
     }
   });
-  const glide = () => {
+  // `el` stays where it is on the screen, whatever closes up above it: a
+  // finger may be on its way there.
+  const glide = (el) => {
+    if (el) {
+      fixed.current = { el, top: el.getBoundingClientRect().top };
+      // The browser would do some of the same by itself, on top of this.
+      document.documentElement.style.overflowAnchor = "none";
+    }
     if (on && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       before.current = places();
   };
@@ -1037,6 +1057,11 @@ function Today({
     // The stack whose habits are showing.
     [opened, unfold] = useState(null),
     [trayOpen, setTray] = useState(false);
+  // Vitals just rated, still open for a moment, and one opened to change it.
+  const [settling, settle] = useState([]),
+    [changing, change] = useState(null),
+    settleTimer = useRef();
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
   const flashTimer = useRef();
   useEffect(() => () => clearTimeout(flashTimer.current), []);
   const kinds = ["tenets", "points", "commitments", "stacks"],
@@ -1063,8 +1088,7 @@ function Today({
     ),
     ratings = record.ratings || {},
     // A dot marks what was given the day before.
-    before = db.days[shift(day, -1)]?.ratings || {},
-    rated = measures.filter((x) => score(ratings[x.id])).length;
+    before = db.days[shift(day, -1)]?.ratings || {};
   // Vitals the evening check-in would ask about, and what the day came to.
   const vitals = measures.filter(active),
     open = vitals.filter((x) => ratings[x.id] == null).length,
@@ -1090,6 +1114,28 @@ function Today({
     if (v === undefined) delete next[id];
     else next[id] = v;
     patch({ [field]: next });
+  }
+  function rate(id, v) {
+    put("ratings", id, v);
+    clearTimeout(settleTimer.current);
+    if (changing === id) change(null);
+    settle(
+      v === undefined
+        ? settling.filter((x) => x !== id)
+        : [...settling.filter((x) => x !== id), id],
+    );
+    // A ripple runs out from the picked number.
+    if (v !== undefined) setWave({ id, v, n: Date.now() });
+    settleTimer.current = setTimeout(() => {
+      const last = [
+        ...(column.current?.querySelectorAll(".measure[data-held]") || []),
+      ].at(-1);
+      if (last?.contains(document.activeElement))
+        last.querySelector(".vital").focus({ preventScroll: true });
+      // What comes next stays put while this one folds away above it.
+      glide(last?.nextElementSibling || last?.parentElement.nextElementSibling);
+      settle([]);
+    }, 900);
   }
   return (
     <>
@@ -1208,6 +1254,27 @@ function Today({
             const commitRow = (c, tray) => {
               const { done, count, met } = cState(c),
                 sessions = record.actual?.[c.id] || 0;
+              const standing = c.perWeek
+                  ? count + " of " + c.perWeek + " this week"
+                  : several(c)
+                    ? sessions + " of " + c.target + " today"
+                    : null,
+                tenet = db.tenets.find((t) => c.tags.includes(t.id))?.name,
+                tap = () => {
+                  mark("commitment", c.id, !done);
+                  celebrate(c.id, !done);
+                },
+                // In its tenet's colour, a piece per time asked for.
+                ring = (
+                  <Ring
+                    color={hueOf(db, c)}
+                    done={done || met}
+                    on={c.perWeek ? count : several(c) ? sessions : +done}
+                    of={c.perWeek || (several(c) ? c.target : 1)}
+                    label={standing}
+                    tick={!tray}
+                  />
+                );
               return (
                 <article
                   className={
@@ -1217,28 +1284,21 @@ function Today({
                   data-done={done || undefined}
                   key={c.id}
                 >
-                  {/* A ring in its tenet's colour, a piece per time asked for. */}
-                  <Ring
-                    color={hueOf(db, c)}
-                    done={done || met}
-                    on={c.perWeek ? count : several(c) ? sessions : +done}
-                    of={c.perWeek || (several(c) ? c.target : 1)}
-                    label={
-                      c.perWeek
-                        ? count + " of " + c.perWeek + " this week"
-                        : several(c)
-                          ? sessions + " of " + c.target + " today"
-                          : null
-                    }
-                  />
+                  {tray ? (
+                    ring
+                  ) : (
+                    <Tick
+                      name={c.name}
+                      done={done}
+                      about={standing}
+                      onClick={tap}
+                    >
+                      {ring}
+                    </Tick>
+                  )}
                   <div>
                     <h3>{c.name}</h3>
-                    <Sub
-                      parts={[
-                        c.minutes > 0 && fmtMin(c.minutes),
-                        db.tenets.find((t) => c.tags.includes(t.id))?.name,
-                      ]}
-                    />
+                    <Sub parts={[tray ? standing || tenet : tenet]} />
                   </div>
                   {c.perWeek && !done && !met && !tray && planPill(c)}
                   {several(c) && !done && sessions > 0 && (
@@ -1250,25 +1310,18 @@ function Today({
                       −
                     </button>
                   )}
-                  <button
-                    className={
-                      tray && done ? "ghost" : done ? "chip" : "chip go"
-                    }
-                    aria-pressed={done}
-                    aria-label={(done ? "Undo " : "Done: ") + c.name}
-                    onClick={() => {
-                      mark("commitment", c.id, !done);
-                      celebrate(c.id, !done);
-                    }}
-                  >
-                    {done
-                      ? tray
-                        ? "Undo"
-                        : "✓ Done"
-                      : met
-                        ? "+ Again"
-                        : "Done"}
-                  </button>
+                  {tray ? (
+                    <button
+                      className="ghost"
+                      aria-pressed={done}
+                      aria-label={(done ? "Undo " : "Done: ") + c.name}
+                      onClick={tap}
+                    >
+                      {done ? "Undo" : "+ Again"}
+                    </button>
+                  ) : (
+                    <Mins m={c.minutes} />
+                  )}
                 </article>
               );
             };
@@ -1282,7 +1335,6 @@ function Today({
               return (
                 <button
                   className={"plan-pill" + (w.must ? " must" : "")}
-                  title={on ? "Planned today" : "Plan today"}
                   aria-pressed={on}
                   aria-label={
                     (on ? "Not today: " : "Plan for today: ") + c.name
@@ -1292,12 +1344,16 @@ function Today({
                     put("plan", c.id, on === w.must ? !on : undefined);
                   }}
                 >
-                  <i aria-hidden="true" />
+                  {on ? (w.must ? "Needed today" : "✓ Today") : "+ Today"}
                 </button>
               );
             };
             const stackRow = (st, tray) => {
-              const done = stackDone(db, record, st);
+              const done = stackDone(db, record, st),
+                tap = () => {
+                  mark("stack", st.id, !done);
+                  celebrate(st.id, !done);
+                };
               return (
                 <article
                   className={
@@ -1307,38 +1363,35 @@ function Today({
                   data-done={done || undefined}
                   key={st.id}
                 >
-                  <Habits db={db} record={record} stack={st} />
-                  <div>
-                    <button
-                      className="commit-open"
-                      aria-label={"Open " + st.name}
-                      onClick={() => unfold({ id: st.id })}
-                    >
-                      <h3>
-                        {st.name} <More />
-                      </h3>
-                      <Sub
-                        parts={[
-                          stackMinutes(st, db) > 0 &&
-                            fmtMin(stackMinutes(st, db)),
-                          plural(st.steps.length, "habit"),
-                        ]}
-                      />
-                    </button>
-                  </div>
+                  {tray ? (
+                    <Habits db={db} record={record} stack={st} />
+                  ) : (
+                    <Tick name={st.name} done={done} onClick={tap}>
+                      <Habits db={db} record={record} stack={st} tick />
+                    </Tick>
+                  )}
                   <button
-                    className={
-                      tray && done ? "ghost" : done ? "chip" : "chip go"
-                    }
-                    aria-pressed={done}
-                    aria-label={(done ? "Undo " : "Done: ") + st.name}
-                    onClick={() => {
-                      mark("stack", st.id, !done);
-                      celebrate(st.id, !done);
-                    }}
+                    className="commit-open"
+                    aria-label={"Open " + st.name}
+                    onClick={() => unfold({ id: st.id })}
                   >
-                    {done ? (tray ? "Undo" : "✓ Done") : "Done"}
+                    <span>
+                      <h3>{st.name}</h3>
+                      <Sub parts={[plural(st.steps.length, "habit")]} />
+                    </span>
+                    {!tray && <Mins m={stackMinutes(st, db)} />}
+                    <More />
                   </button>
+                  {tray && (
+                    <button
+                      className="ghost"
+                      aria-pressed={done}
+                      aria-label={"Undo " + st.name}
+                      onClick={tap}
+                    >
+                      Undo
+                    </button>
+                  )}
                 </article>
               );
             };
@@ -1354,11 +1407,7 @@ function Today({
                         : "All done"
                       : null
                   }
-                  done={
-                    commitments.length
-                      ? trayC.length / commitments.length
-                      : undefined
-                  }
+                  full={commitments.length > 0 && !openC.length}
                   action={pencil("Manage commitments", () =>
                     manage("commitments"),
                   )}
@@ -1394,7 +1443,6 @@ function Today({
                   <Panel
                     title="Stacks"
                     note={openS.length + " open"}
-                    done={trayS.length / dueS.length}
                     action={pencil("Manage stacks", () => nav("Stacks"))}
                   >
                     {openS.map((st) => stackRow(st))}
@@ -1404,7 +1452,7 @@ function Today({
                   <Panel
                     title="Done today"
                     note={trayN + " cleared"}
-                    done={1}
+                    full
                     className={trayOpen ? "cleared-card open" : "cleared-card"}
                     action={
                       <button
@@ -1430,50 +1478,81 @@ function Today({
           })()}
           <Panel
             title="Daily vitals"
-            note={rated + " of " + measures.length + " rated"}
-            done={measures.length ? rated / measures.length : undefined}
             action={<>{pencil("Customize vitals", () => manage("points"))}</>}
           >
-            {measures.map((x) => (
-              <article
-                className="measure"
-                key={x.id}
-                data-unrated={ratings[x.id] == null || undefined}
-              >
-                <h3>{x.name}</h3>
-                <div
-                  className={wave?.id === x.id ? "scale wave" : "scale"}
-                  key={wave?.id === x.id ? wave.n : "scale"}
+            {measures.map((x) => {
+              const v = ratings[x.id],
+                given = v != null,
+                // Rated ones fold to a line, a moment after the tap; a tap on
+                // the line opens it again.
+                held = given && settling.includes(x.id),
+                shown = !given || held || changing === x.id;
+              return (
+                <article
+                  className={shown ? "measure" : "measure folded"}
+                  key={x.id}
+                  data-unrated={!given || undefined}
+                  data-held={held || undefined}
                 >
-                  {[1, 2, 3, 4, 5, 0].map((v, i, all) => (
-                    <button
-                      key={v}
-                      aria-label={x.name + " " + (v || "Skip")}
-                      aria-pressed={ratings[x.id] === v}
-                      data-was={(v && before[x.id] === v) || undefined}
-                      style={{
-                        "--d":
-                          wave?.id === x.id
-                            ? Math.abs(i - all.indexOf(wave.v))
-                            : 0,
-                      }}
-                      onClick={() => {
-                        put(
-                          "ratings",
-                          x.id,
-                          ratings[x.id] === v ? undefined : v,
-                        );
-                        // A ripple runs out from the picked number.
-                        if (ratings[x.id] !== v)
-                          setWave({ id: x.id, v, n: Date.now() });
-                      }}
+                  <h3>
+                    {given ? (
+                      <button
+                        className="vital"
+                        aria-expanded={shown}
+                        aria-label={x.name + ": " + (v || "Skipped")}
+                        onClick={() => {
+                          glide();
+                          change(shown ? null : x.id);
+                          if (shown)
+                            settle(settling.filter((id) => id !== x.id));
+                        }}
+                      >
+                        {x.name}
+                      </button>
+                    ) : (
+                      x.name
+                    )}
+                  </h3>
+                  {shown ? (
+                    <div
+                      className={wave?.id === x.id ? "scale wave" : "scale"}
+                      key={wave?.id === x.id ? wave.n : "scale"}
                     >
-                      {v || "Skip"}
-                    </button>
-                  ))}
-                </div>
-              </article>
-            ))}
+                      {[1, 2, 3, 4, 5, 0].map((n, i, all) => (
+                        <button
+                          key={n}
+                          aria-label={x.name + " " + (n || "Skip")}
+                          aria-pressed={v === n}
+                          data-was={(n && before[x.id] === n) || undefined}
+                          style={{
+                            "--d":
+                              wave?.id === x.id
+                                ? Math.abs(i - all.indexOf(wave.v))
+                                : 0,
+                          }}
+                          onClick={() => rate(x.id, v === n ? undefined : n)}
+                        >
+                          {n || "Skip"}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="level" aria-hidden="true">
+                      {v ? (
+                        <>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <i key={n} data-on={n <= v || undefined} />
+                          ))}
+                          <b>{v}</b>
+                        </>
+                      ) : (
+                        "Skipped"
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
             {!measures.length && (
               <button onClick={() => edit("points")}>Add a vital</button>
             )}
@@ -1931,8 +2010,9 @@ const hueOf = (db, x) =>
     : "var(--c1)";
 // How far along something is: a ring with a piece per time asked for. `on` is
 // how many are lit, or which. One that is asked for once has a point of light
-// in place of a number.
-function Ring({ on, of, color, label, done }) {
+// in place of a number, or, where a
+// tap ticks it, is empty until then.
+function Ring({ on, of, color, label, done, tick }) {
   const n = Array.isArray(on) ? on.filter(Boolean).length : on,
     piece = 100 / Math.max(of, 1),
     gap = of > 1 ? Math.min(7, piece * 0.6) : 0;
@@ -1965,13 +2045,27 @@ function Ring({ on, of, color, label, done }) {
           {n}/{of}
         </text>
       ) : (
-        <circle className="point" cx="20" cy="20" r="4" />
+        !tick && <circle className="point" cx="20" cy="20" r="4" />
       )}
     </svg>
   );
 }
+// The ring is the button: a tap ticks it. It answers well outside its edge.
+const Tick = ({ name, done, about, onClick, children }) => (
+  <button
+    className="tick"
+    aria-pressed={done}
+    aria-label={(done ? "Undo " : "Done: ") + name}
+    aria-description={about}
+    onClick={onClick}
+  >
+    {children}
+  </button>
+);
+// How long it takes, at the end of its row.
+const Mins = ({ m }) => (m > 0 ? <em className="mins">{fmtMin(m)}</em> : null);
 // A ring with a piece per habit.
-const Habits = ({ db, record, stack }) => {
+const Habits = ({ db, record, stack, tick }) => {
   const on = stack.steps.map((x) => stepDone(db, record, x)),
     n = on.filter(Boolean).length;
   return (
@@ -1981,6 +2075,7 @@ const Habits = ({ db, record, stack }) => {
       color="var(--c1)"
       done={stackDone(db, record, stack)}
       label={n + " of " + plural(on.length, "habit") + " done"}
+      tick={tick}
     />
   );
 };
@@ -2310,14 +2405,33 @@ function Stacks({ db, edit, update, record, mark, modal, day }) {
                 data-done={finished || undefined}
                 style={{ "--i": i }}
               >
-                <Habits db={db} record={record} stack={st} />
+                {st.steps.length > 0 ? (
+                  <Tick
+                    name={st.name}
+                    done={finished}
+                    onClick={() => {
+                      mark("stack", st.id, !finished);
+                      if (!finished) buzz();
+                    }}
+                  >
+                    <Habits db={db} record={record} stack={st} tick />
+                  </Tick>
+                ) : (
+                  <Habits db={db} record={record} stack={st} />
+                )}
                 <button
                   className="lib-open"
                   aria-label={"Open " + st.name}
                   onClick={() => setOpen({ id: st.id })}
                 >
                   <h3>{st.name}</h3>
-                  <Sub parts={[fmtMin(stackMinutes(st, db))]} />
+                  <Sub
+                    parts={[
+                      fmtMin(stackMinutes(st, db)),
+                      plural(st.steps.length, "habit"),
+                    ]}
+                  />
+                  <More />
                 </button>
                 <button
                   className="icon-btn"
@@ -2326,19 +2440,6 @@ function Stacks({ db, edit, update, record, mark, modal, day }) {
                 >
                   {glyph("edit")}
                 </button>
-                {st.steps.length > 0 && (
-                  <button
-                    className={finished ? "chip" : "chip go"}
-                    aria-pressed={finished}
-                    aria-label={(finished ? "Undo " : "Done: ") + st.name}
-                    onClick={() => {
-                      mark("stack", st.id, !finished);
-                      if (!finished) buzz();
-                    }}
-                  >
-                    {finished ? "✓ Done" : "Done"}
-                  </button>
-                )}
               </article>
             );
           })}
