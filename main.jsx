@@ -1,6 +1,6 @@
 import logo from "./align.svg?inline";
 import Automations from "./Automations";
-import { Panel, Door, Sheet, Modal, closeTop, usePower } from "./Cards";
+import { Panel, Door, More, Sheet, Modal, closeTop } from "./Cards";
 import { AutoBackup, seal, useAutoBackup } from "./Backup";
 import { manual, runRules, evaluate } from "./rules";
 import {
@@ -853,7 +853,7 @@ function Library({ db, update, edit, type, setType }) {
               {type === "commitments" && (
                 <small>{withTime(often(x), x.minutes)}</small>
               )}
-              <i aria-hidden="true">[+]</i>
+              <More />
             </button>
             <button
               className="icon-btn"
@@ -1034,8 +1034,7 @@ function Today({
   const [just, flash] = useState(null),
     [column, glide] = useGlide(db.motion);
   const [wave, setWave] = useState(null),
-    // The vital whose question is showing, and the stack whose habits are.
-    [asked, ask] = useState(null),
+    // The stack whose habits are showing.
     [opened, unfold] = useState(null),
     [trayOpen, setTray] = useState(false);
   const flashTimer = useRef();
@@ -1063,6 +1062,8 @@ function Today({
       (x) => active(x) || record.ratings?.[x.id] != null,
     ),
     ratings = record.ratings || {},
+    // A dot marks what was given the day before.
+    before = db.days[shift(day, -1)]?.ratings || {},
     rated = measures.filter((x) => score(ratings[x.id])).length;
   // Vitals the evening check-in would ask about, and what the day came to.
   const vitals = measures.filter(active),
@@ -1075,9 +1076,12 @@ function Today({
     (c) => due(c, day) || record.actual?.[c.id] != null,
   );
   // Planned time: what's due today, and what of it is still open.
-  const plan = planItems(db, day, record).map((x) => [x.total, x.left]),
-    planned = plan.reduce((t, [m]) => t + m, 0),
-    left = plan.reduce((t, [, l]) => t + l, 0),
+  // What is done comes first, so the bar fills from the left.
+  const plan = planItems(db, day, record).sort(
+      (a, b) => a.left / a.total - b.left / b.total,
+    ),
+    planned = plan.reduce((t, x) => t + x.total, 0),
+    left = plan.reduce((t, x) => t + x.left, 0),
     ends = day === dayOf() && db.dayEnds ? clockAt(db.dayEnds) : null,
     startBy = ends && left ? clockAt(db.dayEnds, left) : null,
     late = startBy && new Date() > startBy;
@@ -1118,27 +1122,13 @@ function Today({
           )}
           {vitals.length > 0 && (
             <button
-              className="portal sun"
+              className="portal moon"
               aria-label="Rate your day"
               data-now={(looking && open > 0) || undefined}
               onPointerDown={getStage}
               onClick={checkIn}
             >
-              {/* A ring of light per fifth of the vitals rated. */}
-              <svg viewBox="0 0 160 200" aria-hidden="true">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <circle
-                    key={n}
-                    cx="104"
-                    cy="66"
-                    r={10 + n * 13}
-                    data-on={
-                      1 - open / vitals.length >= n / 5 - 0.001 || undefined
-                    }
-                  />
-                ))}
-                <circle className="core" cx="104" cy="66" r="13" />
-              </svg>
+              <Moon lit={1 - open / vitals.length} />
               <small>
                 {open
                   ? `${vitals.length - open} of ${vitals.length} rated`
@@ -1165,7 +1155,15 @@ function Today({
             <small>of {fmtMin(planned)} today</small>
           </div>
           <div className="budget-bar" aria-hidden="true">
-            <i style={{ transform: `scaleX(${(planned - left) / planned})` }} />
+            {/* A piece per item, as long as it takes, in its own colour. */}
+            {plan.map(({ kind, item, total, left }) => (
+              <i
+                key={kind + item.id}
+                style={{ "--tc": hueOf(db, item), flexGrow: total }}
+              >
+                <i style={{ transform: `scaleX(${1 - left / total})` }} />
+              </i>
+            ))}
           </div>
           {startBy && (
             <p>
@@ -1219,26 +1217,28 @@ function Today({
                   data-done={done || undefined}
                   key={c.id}
                 >
+                  {/* A ring in its tenet's colour, a piece per time asked for. */}
+                  <Ring
+                    color={hueOf(db, c)}
+                    done={done || met}
+                    on={c.perWeek ? count : several(c) ? sessions : +done}
+                    of={c.perWeek || (several(c) ? c.target : 1)}
+                    label={
+                      c.perWeek
+                        ? count + " of " + c.perWeek + " this week"
+                        : several(c)
+                          ? sessions + " of " + c.target + " today"
+                          : null
+                    }
+                  />
                   <div>
-                    <h3>
-                      {c.name} <Mins m={c.minutes} />
-                    </h3>
-                    {/* One light per time asked for, lit per time done. */}
-                    {c.perWeek ? (
-                      <Lights
-                        on={count}
-                        of={c.perWeek}
-                        label={count + " of " + c.perWeek + " this week"}
-                      />
-                    ) : (
-                      several(c) && (
-                        <Lights
-                          on={sessions}
-                          of={c.target}
-                          label={sessions + " of " + c.target + " today"}
-                        />
-                      )
-                    )}
+                    <h3>{c.name}</h3>
+                    <Sub
+                      parts={[
+                        c.minutes > 0 && fmtMin(c.minutes),
+                        db.tenets.find((t) => c.tags.includes(t.id))?.name,
+                      ]}
+                    />
                   </div>
                   {c.perWeek && !done && !met && !tray && planPill(c)}
                   {several(c) && !done && sessions > 0 && (
@@ -1307,6 +1307,7 @@ function Today({
                   data-done={done || undefined}
                   key={st.id}
                 >
+                  <Habits db={db} record={record} stack={st} />
                   <div>
                     <button
                       className="commit-open"
@@ -1314,12 +1315,15 @@ function Today({
                       onClick={() => unfold({ id: st.id })}
                     >
                       <h3>
-                        {st.name} <Mins m={stackMinutes(st, db)} />
+                        {st.name} <More />
                       </h3>
-                      <span className="under">
-                        <Pips db={db} record={record} stack={st} />
-                        <i aria-hidden="true">[+]</i>
-                      </span>
+                      <Sub
+                        parts={[
+                          stackMinutes(st, db) > 0 &&
+                            fmtMin(stackMinutes(st, db)),
+                          plural(st.steps.length, "habit"),
+                        ]}
+                      />
                     </button>
                   </div>
                   <button
@@ -1411,7 +1415,7 @@ function Today({
                         }
                         onClick={() => setTray(!trayOpen)}
                       >
-                        {trayOpen ? "[−]" : "[+]"}
+                        <More />
                       </button>
                     }
                   >
@@ -1436,22 +1440,7 @@ function Today({
                 key={x.id}
                 data-unrated={ratings[x.id] == null || undefined}
               >
-                <div>
-                  <button
-                    className="ask"
-                    aria-label={"What " + x.name + " asks"}
-                    aria-expanded={asked === x.id}
-                    onClick={() => ask(asked === x.id ? null : x.id)}
-                  >
-                    <h3>{x.name}</h3>
-                    <i aria-hidden="true">?</i>
-                  </button>
-                  {asked === x.id && (
-                    <p className="answer">
-                      {x.detail} 5 means I handled it the way I wanted.
-                    </p>
-                  )}
-                </div>
+                <h3>{x.name}</h3>
                 <div
                   className={wave?.id === x.id ? "scale wave" : "scale"}
                   key={wave?.id === x.id ? wave.n : "scale"}
@@ -1461,6 +1450,7 @@ function Today({
                       key={v}
                       aria-label={x.name + " " + (v || "Skip")}
                       aria-pressed={ratings[x.id] === v}
+                      data-was={(v && before[x.id] === v) || undefined}
                       style={{
                         "--d":
                           wave?.id === x.id
@@ -1499,9 +1489,7 @@ function Today({
           >
             {db.tenets.filter(active).map((t, i) => (
               <article className="tenet" key={t.id}>
-                <small style={{ WebkitTextStrokeColor: colorOf(db, t.id) }}>
-                  {num(i)}
-                </small>
+                <Ring on={1} of={1} color={colorOf(db, t.id)} />
                 <div>
                   <h3>{t.name}</h3>
                 </div>
@@ -1512,7 +1500,7 @@ function Today({
                   onPointerDown={getStage}
                   onClick={() => affirm(i + 1)}
                 >
-                  →
+                  <More />
                 </button>
               </article>
             ))}
@@ -1936,37 +1924,101 @@ const stackNote = (db, record, st) => {
     .filter(Boolean)
     .join(" · ");
 };
-const Pips = ({ db, record, stack }) => {
-  const on = stack.steps.map((x) => stepDone(db, record, x));
+// The colour of a commitment's first tenet; the palette's own for the rest.
+const hueOf = (db, x) =>
+  db.tenets.some((t) => t.id === x.tags?.[0])
+    ? colorOf(db, x.tags[0])
+    : "var(--c1)";
+// How far along something is: a ring with a piece per time asked for. `on` is
+// how many are lit, or which. One that is asked for once has a point of light
+// in place of a number.
+function Ring({ on, of, color, label, done }) {
+  const n = Array.isArray(on) ? on.filter(Boolean).length : on,
+    piece = 100 / Math.max(of, 1),
+    gap = of > 1 ? Math.min(7, piece * 0.6) : 0;
   return (
-    <Lights
+    <svg
+      className="ring"
+      viewBox="0 0 40 40"
+      style={{ "--tc": color }}
+      data-done={done || undefined}
+      role={label ? "img" : undefined}
+      aria-label={label || undefined}
+      aria-hidden={label ? undefined : true}
+    >
+      {Array.from({ length: Math.max(of, 1) }, (_, i) => (
+        <circle
+          key={i}
+          cx="20"
+          cy="20"
+          r="17"
+          pathLength="100"
+          strokeDasharray={gap ? `${piece - gap} ${100 - piece + gap}` : null}
+          strokeDashoffset={-(i * piece + gap / 2)}
+          data-on={(Array.isArray(on) ? on[i] : i < n) || undefined}
+        />
+      ))}
+      {done && n <= of ? (
+        <path d="M13.5 20.5l4.5 4.5 8.5-9.5" />
+      ) : of > 1 ? (
+        <text x="20" y="24">
+          {n}/{of}
+        </text>
+      ) : (
+        <circle className="point" cx="20" cy="20" r="4" />
+      )}
+    </svg>
+  );
+}
+// A ring with a piece per habit.
+const Habits = ({ db, record, stack }) => {
+  const on = stack.steps.map((x) => stepDone(db, record, x)),
+    n = on.filter(Boolean).length;
+  return (
+    <Ring
       on={on}
       of={on.length}
-      label={
-        on.filter(Boolean).length +
-        " of " +
-        plural(on.length, "habit") +
-        " done"
-      }
+      color="var(--c1)"
+      done={stackDone(db, record, stack)}
+      label={n + " of " + plural(on.length, "habit") + " done"}
     />
   );
 };
-// A row of lights says how far along something is. `on` is how many are lit,
-// or which. Past what was asked for, the extra ones are ringed.
-const Lights = ({ on, of, label }) => (
-  <span className="quota" role="img" aria-label={label}>
-    {Array.from({ length: Math.max(of, on > of ? on : 0) }, (_, i) => (
-      <i
-        key={i}
-        data-on={(Array.isArray(on) ? on[i] : i < on) || undefined}
-        data-extra={i >= of || undefined}
-        style={{ "--k": i }}
-      />
-    ))}
-  </span>
-);
-// How long it takes, beside its name.
-const Mins = ({ m }) => (m > 0 ? <em className="mins">{fmtMin(m)}</em> : null);
+// The quiet line under a name.
+const Sub = ({ parts }) => {
+  const said = parts.filter(Boolean);
+  return said.length ? <small className="sub">{said.join(" · ")}</small> : null;
+};
+// The day as a moon: a sliver when nothing is rated yet, full when all is.
+function Moon({ lit }) {
+  const x = 98,
+    y = 72,
+    r = 42,
+    k = 0.1 + 0.9 * lit,
+    // The edge between light and dark is half an ellipse, that bulges into
+    // the light before half moon and into the dark after it.
+    phase = `M${x} ${y - r}A${r} ${r} 0 0 1 ${x} ${y + r}A${r * Math.abs(1 - 2 * k)} ${r} 0 0 ${k > 0.5 ? 1 : 0} ${x} ${y - r}Z`;
+  return (
+    <svg viewBox="0 0 160 200" aria-hidden="true">
+      <clipPath id="moon-disc">
+        <circle cx={x} cy={y} r={r} />
+      </clipPath>
+      <linearGradient id="moon-light" x1="1" y1="0.2" x2="0" y2="0.8">
+        <stop offset="0" stopColor="#fff" />
+        <stop offset="1" stopColor="var(--c1)" />
+      </linearGradient>
+      <g transform={`rotate(-24 ${x} ${y})`}>
+        <path className="halo wide" d={phase} />
+        <path className="halo" d={phase} />
+        <circle className="dark" cx={x} cy={y} r={r} />
+        <g clipPath="url(#moon-disc)">
+          <path className="soft" d={phase} />
+          <path className="face" d={phase} />
+        </g>
+      </g>
+    </svg>
+  );
+}
 // What a stack is made of, one tap away: its habits to tick, add to and
 // arrange. Today and Stacks open the same sheet. `open` is { id, editing }.
 function StackSheet({
@@ -2258,17 +2310,14 @@ function Stacks({ db, edit, update, record, mark, modal, day }) {
                 data-done={finished || undefined}
                 style={{ "--i": i }}
               >
+                <Habits db={db} record={record} stack={st} />
                 <button
                   className="lib-open"
                   aria-label={"Open " + st.name}
                   onClick={() => setOpen({ id: st.id })}
                 >
                   <h3>{st.name}</h3>
-                  <span className="under">
-                    <Pips db={db} record={record} stack={st} />
-                    <Mins m={stackMinutes(st, db)} />
-                    <i aria-hidden="true">[+]</i>
-                  </span>
+                  <Sub parts={[fmtMin(stackMinutes(st, db))]} />
                 </button>
                 <button
                   className="icon-btn"
@@ -2903,8 +2952,6 @@ function App() {
   // Once the app has settled, build the other main pages while the phone
   // is idle. It is a background render: a tap interrupts it.
   const [warm, setWarm] = useState(false);
-  const body = useRef(null);
-  usePower(body, !!db, view + selected + type);
   useEffect(() => {
     const later = window.requestIdleCallback || ((f) => setTimeout(f, 200)),
       id = setTimeout(
@@ -3265,7 +3312,6 @@ function App() {
         </div>
       </div>
       <main
-        ref={body}
         className="wrap"
         data-stale={view !== page || undefined}
         data-turn={turned || undefined}
