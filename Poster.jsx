@@ -1,6 +1,12 @@
 // What the affirmations and the evening check-in are both made of: a run of
 // posters, each a soft light (Light.js) with words set over it (posters.js).
-import React, { memo, useEffect, useRef, useState } from "react";
+import React, {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { getStage } from "./Stage";
 import {
   APART,
@@ -12,6 +18,7 @@ import {
   lineOf,
   prime,
   setCase,
+  textZoom,
 } from "./posters";
 
 export const num = (x) => String(x + 1).padStart(2, "0");
@@ -106,7 +113,9 @@ export const Words = memo(function Words({
     l = LAYOUTS[look.layout],
     face = lineOf(look),
     split = APART.test(name) && !t.whole,
-    [, again] = useState(0);
+    [, again] = useState(0),
+    [zoom] = useState(textZoom),
+    page = useRef(null);
   // The faces are nearly always unpacked by now (prime); if not, set the
   // words again once they are.
   useEffect(() => {
@@ -119,7 +128,13 @@ export const Words = memo(function Words({
     text = l.down ? name.toLocaleUpperCase() : setCase(name, t),
     max = l.max * unit * (t.max || 1),
     n = graphemes(text).length;
-  const below = fitLine(line, face, inner),
+  const below = fitLine(
+      line,
+      face,
+      // A tilted one starts further in.
+      look.layout === "tilt" ? inner - 32 : inner,
+      zoom.page,
+    ),
     // What is left of the shared stretch once the line has its place.
     room = l.from
       ? (l.to ? l.to * H : H - foot) -
@@ -149,7 +164,26 @@ export const Words = memo(function Words({
   // Each letter a third of its height below the last.
   if (look.layout === "stairs")
     size = Math.min(size, (l.h * H) / ((n - 1) * 0.36 + 1));
+  // The last word is what is really on the screen: a name still wider than
+  // its place is set smaller by as much. Only what lies flat and in one piece
+  // can be told this way.
+  useLayoutEffect(() => {
+    const el = page.current,
+      h2 = el.querySelector("h2");
+    el.style.setProperty("--fs", size.toFixed(1) + "px");
+    if (!h2 || l.up || l.down || ["marquee", "arch"].includes(look.layout))
+      return;
+    const parts = l.one
+        ? [h2.querySelector(".set")]
+        : [...h2.querySelectorAll(".wd, .set > .w")],
+      most = Math.max(0, ...parts.map((x) => x?.offsetWidth || 0)),
+      over = most / (look.layout === "quote" ? inner : wide);
+    if (over > 1.01)
+      el.style.setProperty("--fs", (size / over).toFixed(1) + "px");
+  });
   const vars = {
+      "--tz": zoom.page,
+      "--td": zoom.drawn,
       "--tone": css(look.tone),
       "--vh": H / 100 + "px",
       "--foot": foot + "px",
@@ -314,6 +348,7 @@ export const Words = memo(function Words({
     );
   return (
     <div
+      ref={page}
       className={
         `words l-${look.layout} e-${look.enter}` +
         (t.whole ? " whole" : "") +

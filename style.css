@@ -1858,7 +1858,7 @@ form .row label {
       color-mix(in srgb, var(--c2) 42%, transparent),
       transparent 70%
     ),
-    #0a0f18;
+    var(--slab);
 }
 /* a line of text with a button beside it */
 .lead {
@@ -2495,18 +2495,6 @@ label.or {
   color: var(--mut);
 }
 /* measures show which of their commitments are done today */
-.fed {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 4px;
-  font: var(--mono);
-  font-size: 11px;
-  color: var(--mut);
-}
-.fed [data-on] {
-  color: var(--c1);
-}
 .feeds {
   display: block;
   color: var(--mut);
@@ -4550,9 +4538,19 @@ section > .row:first-child + .lib .lib-card,
 }
 
 /* ---------- cards: one considered surface everywhere ----------
-   A lifted panel with a faint wash of the accent from the top left, a hairline
-   highlight along the top, accent corner ticks (drawn as backgrounds, so no
-   pseudo-element is taken) and a soft shadow underneath. */
+   A slab standing up from a darker page, lit from above: lighter at the top
+   than at the foot, a bright upper edge and a dark lower one, a wash of the
+   palette in two corners, and two shadows, a tight one that says it is off
+   the page and a wide one that says how far. Corner ticks are drawn as
+   backgrounds, so no pseudo-element is taken. */
+.app {
+  --slab-edge: color-mix(in srgb, var(--c1) 16%, #27334a);
+  --lift:
+    inset 0 1px 0 color-mix(in srgb, var(--c1) 22%, rgba(255, 255, 255, 0.13)),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5), 0 2px 0 #020307,
+    0 10px 18px -6px rgba(0, 0, 0, 0.75), 0 34px 48px -22px #000;
+  --slab: linear-gradient(180deg, #1a2436 0, #121a29 90px, #0d1420 100%);
+}
 section,
 .budget,
 .tray,
@@ -4561,26 +4559,25 @@ section,
 .measures,
 .kept,
 .mood {
-  --tick: color-mix(in srgb, var(--c1) 75%, transparent);
-  border: 1px solid color-mix(in srgb, var(--c1) 10%, var(--line));
+  --tick: color-mix(in srgb, var(--c1) 85%, transparent);
+  border: 1px solid var(--slab-edge);
   background:
     linear-gradient(var(--tick), var(--tick)) top left / 14px 1px no-repeat,
     linear-gradient(var(--tick), var(--tick)) top left / 1px 14px no-repeat,
     linear-gradient(var(--tick), var(--tick)) bottom right / 14px 1px no-repeat,
     linear-gradient(var(--tick), var(--tick)) bottom right / 1px 14px no-repeat,
     radial-gradient(
-      140% 70% at 0% 0%,
-      color-mix(in srgb, var(--c1) 7%, transparent),
-      transparent 55%
+      90% 260px at 0% 0%,
+      color-mix(in srgb, var(--c1) 15%, transparent),
+      transparent
     ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--panel) 92%, #fff 3%),
-      color-mix(in srgb, var(--panel) 88%, transparent)
-    );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.04),
-    0 18px 40px -24px rgba(0, 0, 0, 0.9);
+    radial-gradient(
+      80% 240px at 100% 100%,
+      color-mix(in srgb, var(--c3) 10%, transparent),
+      transparent
+    ),
+    var(--slab);
+  box-shadow: var(--lift);
 }
 section {
   padding: 0 20px 20px;
@@ -4590,12 +4587,17 @@ section > .row:first-child:has(> h2),
 section > h2:first-child {
   margin: 0 -20px 10px;
   padding: 8px 20px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--c1) 9%, var(--deep)),
-    var(--deep) 60%
-  );
-  border-bottom: 1px solid color-mix(in srgb, var(--c1) 14%, var(--line));
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--c1) 16%, transparent),
+      transparent 65%
+    ),
+    linear-gradient(180deg, #26334c, #1a2438);
+  border-bottom: 1px solid #0a0f19;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--c1) 26%, rgba(255, 255, 255, 0.14)),
+    0 1px 0 rgba(255, 255, 255, 0.05);
 }
 /* rows inside a card breathe, with quieter dividers */
 section article {
@@ -4770,4 +4772,73 @@ section > .row:first-child + article {
 }
 .backup.failed b {
   color: #ffb3c0;
+}
+
+/* ---------- keys and cards inside cards ---------- */
+/* A smaller slab on a slab: catches the light at the top, throws a short
+   shadow. */
+.stack,
+.lib-card,
+.versus > div,
+.affirm-cta {
+  border-color: var(--slab-edge);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--c1) 22%, rgba(255, 255, 255, 0.13)),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 2px 0 #020307,
+    0 8px 14px -6px rgba(0, 0, 0, 0.8);
+}
+.affirm-cta:not(.dusk) {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--c1) 26%, transparent),
+      color-mix(in srgb, var(--c3) 12%, transparent)
+    ),
+    var(--slab);
+}
+.stack:not([data-done]),
+.lib-card,
+.versus > div {
+  background:
+    radial-gradient(
+      90% 160px at 0% 0%,
+      color-mix(in srgb, var(--c1) 11%, transparent),
+      transparent
+    ),
+    var(--slab);
+}
+/* Numbers and plain buttons are keys: raised, and pushed flat when pressed. */
+.scale button:not([aria-pressed="true"]):not(:last-child),
+.chip:not([aria-pressed="true"]),
+.habit:not([aria-pressed="true"]) {
+  background: linear-gradient(180deg, #243149, #162032 70%, #131b2b);
+  border-color: #33425e;
+  border-bottom-color: #0a0f19;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 0 #05070c,
+    0 5px 9px -3px rgba(0, 0, 0, 0.7);
+}
+.chip.go:not([aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--c1) 70%, transparent);
+}
+.scale button:not([aria-pressed="true"]):not(:last-child):active,
+.chip:not([aria-pressed="true"]):active,
+.habit:not([aria-pressed="true"]):active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 0 0 #05070c,
+    0 1px 2px rgba(0, 0, 0, 0.7);
+}
+/* What is written into, or fills up, is cut into the slab instead. */
+input,
+textarea,
+select,
+.track,
+.budget-bar {
+  box-shadow:
+    inset 0 2px 5px rgba(0, 0, 0, 0.65),
+    0 1px 0 rgba(255, 255, 255, 0.06);
 }

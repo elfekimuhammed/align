@@ -265,7 +265,7 @@ const plural = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
 const buzz = () => navigator.vibrate?.(12);
 // The tabs, each a few thin lines like the posters' and one point of light
 // (.light), which is lit on the open tab: the sun coming up over water, a
-// thought rising from an open book, the top stone of a cairn, the latest point
+// thought rising from an open book, the first step of a chart, the latest point
 // of a wave, the knobs of two sliders. The parts marked m move into place as
 // the tab opens (style.css, "the tabs").
 const ICONS = {
@@ -292,22 +292,13 @@ const ICONS = {
   ),
   Stacks: (
     <>
-      <ellipse className="m drop" cx="12" cy="18.6" rx="9.4" ry="3" />
-      <ellipse
+      <path className="m swell" d="M12 8.2v3.9M5.8 15.6v-3.5h12.4v3.5" />
+      <path className="m drop light" d="M8 2.6h8v5.6H8z" />
+      <path className="m drop" style={{ "--i": 1 }} d="M2 15.6h7.6v5.6H2z" />
+      <path
         className="m drop"
-        style={{ "--i": 1 }}
-        cx="12.6"
-        cy="12.5"
-        rx="6.2"
-        ry="2.7"
-      />
-      <ellipse
-        className="m drop light"
         style={{ "--i": 2 }}
-        cx="11.2"
-        cy="6.7"
-        rx="3.9"
-        ry="2.6"
+        d="M14.4 15.6H22v5.6h-7.6z"
       />
     </>
   ),
@@ -1541,19 +1532,7 @@ function Today({
               >
                 <div>
                   <h3>{x.name}</h3>
-                  <p>{x.detail || getTags(db, x)}</p>
-                  {fedBy(db, x).length > 0 && (
-                    <p className="fed">
-                      {fedBy(db, x).map((c) => {
-                        const on = isDone(c, record.actual?.[c.id]);
-                        return (
-                          <span key={c.id} data-on={on || undefined}>
-                            {(on ? "✓ " : "· ") + c.name}
-                          </span>
-                        );
-                      })}
-                    </p>
-                  )}
+                  {x.detail && <p>{x.detail}</p>}
                 </div>
                 <div
                   className={wave?.id === x.id ? "scale wave" : "scale"}

@@ -175,7 +175,7 @@
 .words b {
   margin: 0;
   font:
-    var(--s) var(--w) var(--fs) / var(--lh) var(--f),
+    var(--s) var(--w) calc(var(--fs) / var(--tz)) / var(--lh) var(--f),
     sans-serif;
   letter-spacing: var(--ls);
   text-transform: none;
@@ -211,7 +211,7 @@
   margin: 18px 0 0;
   max-width: var(--pm);
   font:
-    var(--ps) var(--pw) var(--pz) / var(--plh) var(--pf),
+    var(--ps) var(--pw) calc(var(--pz) / var(--tz)) / var(--plh) var(--pf),
     Georgia,
     serif;
   color: color-mix(in srgb, var(--tone) 16%, #f3f5fa);
@@ -294,7 +294,7 @@
 .words.l-ring p {
   margin-top: 10px;
   max-width: 200px;
-  font-size: calc(var(--pz) * 0.8);
+  font-size: calc(var(--pz) * 0.8 / var(--tz));
 }
 .words.l-ring .kicker {
   margin-bottom: 8px;
@@ -320,7 +320,7 @@
 }
 .orbit text {
   font:
-    var(--ps) var(--pw) var(--px) var(--pf),
+    var(--ps) var(--pw) calc(var(--px) / var(--td)) var(--pf),
     Georgia,
     serif;
   letter-spacing: 0.02em;
@@ -493,6 +493,7 @@
   transform-origin: 50% 160%;
 }
 .l-arch text {
+  font-size: calc(var(--fs) / var(--td));
   fill: #fff;
 }
 @keyframes arch-in {
@@ -507,7 +508,7 @@
 }
 .words.l-quote .say {
   font:
-    var(--ps) var(--pw) var(--fs) / var(--plh) var(--pf),
+    var(--ps) var(--pw) calc(var(--fs) / var(--tz)) / var(--plh) var(--pf),
     Georgia,
     serif;
   letter-spacing: -0.01em;

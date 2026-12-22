@@ -184,9 +184,50 @@ export const lineOf = (look) => LINES[TYPES[look.type].line];
 export const prime = (look) => {
   addFaces();
   return Promise.all(
-    [TYPES[look.type], lineOf(look)].map((t) => document.fonts?.load(font(t))),
+    [TYPES[look.type], lineOf(look)].map(async (t) => {
+      const face = font(t);
+      if (here.has(face)) return;
+      await document.fonts?.load(face);
+      here.add(face);
+      // A pen that has drawn with the stand-in may hold on to it.
+      pen = null;
+    }),
   ).catch(() => {});
 };
+// The faces known to be unpacked. The browser itself also calls a face ready
+// when it has not heard of it yet.
+const here = new Set();
+
+// How much larger than asked the phone sets text (its font size setting), in
+// the page and in drawings. A poster's name fills its place whatever that is,
+// so it is asked for smaller by as much; its line grows, and is given room.
+let zoomed = null;
+export function textZoom() {
+  if (zoomed) return zoomed;
+  const box = document.createElement("div"),
+    face = "100px monospace",
+    ns = "http://www.w3.org/2000/svg",
+    svg = document.createElementNS(ns, "svg"),
+    drawn = document.createElementNS(ns, "text"),
+    set = document.createElement("span");
+  box.style.cssText =
+    "position:fixed;left:0;top:0;width:3000px;visibility:hidden;white-space:pre;letter-spacing:0";
+  set.style.font = drawn.style.font = face;
+  set.textContent = drawn.textContent = "0000000000";
+  svg.append(drawn);
+  box.append(set, svg);
+  document.body.append(box);
+  const ctx = document.createElement("canvas").getContext("2d");
+  ctx.font = face;
+  const asked = ctx.measureText("0000000000").width,
+    near = (w) => (Math.abs(w / asked - 1) < 0.01 ? 1 : w / asked || 1),
+    zoom = {
+      page: near(set.getBoundingClientRect().width),
+      drawn: near(drawn.getComputedTextLength()),
+    };
+  box.remove();
+  return (zoomed = zoom);
+}
 
 // ---------- fitting ----------
 
@@ -208,7 +249,7 @@ function measure(text, t, split) {
         100 +
       letters.length * (t.ls || 0);
   // Not until the face is there: the fallback's widths would be wrong.
-  if (document.fonts?.check(font(t)) !== false) widths.set(key, w);
+  if (here.has(font(t))) widths.set(key, w);
   return w;
 }
 // The largest size (px) at which the text fits a box of w by h, wrapped at
@@ -236,10 +277,12 @@ export function fitText(text, t, { w, h, max, min = 16, one, split }) {
 }
 // How a line is set in a placement: its size, how wide it may run and about
 // how tall that makes it (px).
-export function fitLine(line, face, width) {
+export function fitLine(line, face, width, zoom = 1) {
   if (!line) return { px: face.z, wide: 0, tall: 0 };
   const n = line.length,
-    px = face.z * (n > 150 ? 0.8 : n > 95 ? 0.9 : 1),
+    // Past a point a larger line would crowd out the name.
+    grow = Math.min(zoom, n > 60 ? 1.15 : 1.3),
+    px = face.z * (n > 150 ? 0.8 : n > 95 ? 0.9 : 1) * grow,
     wide = Math.min(width, px * (n > 95 ? 17 : 12.2)),
     rows = Math.ceil((measure(line, face) * px) / (wide * 0.9));
   return { px, wide, tall: 18 + rows * face.lh * px };
