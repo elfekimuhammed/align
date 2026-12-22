@@ -2,8 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 // ---------- the strip between cards ----------
-// Hazard stripes with the next card's name between them. They run with the
-// page as it scrolls, and rush outward when their card powers up.
+// Hazard stripes with the next card's name between them. They run
+// all the time, and rush outward when their card powers up.
 export const Strip = ({ name }) => (
   <div className="hazard" aria-hidden="true">
     <i />
@@ -21,6 +21,7 @@ export function Panel({ title, note, done, action, className, children }) {
       <Strip name={title} />
       <section className={className}>
         <div className={done === 1 ? "row head full" : "row head"}>
+          <i className="floor" aria-hidden="true" />
           <div>
             <h2>{title}</h2>
             {note && <small>{note}</small>}
@@ -141,10 +142,14 @@ export function closeTop() {
 // screen decides, and sinks from its upper part to its lower part as the page
 // goes by, so the first card and the last get their turn too. Touching a card
 // lights it at once. It only looks while the page moves or changes size.
-const CARDS = [
-  ".keep:not([hidden]) :is(section, .tray)",
-  ".links-page section",
-].join(",");
+const CARDS = [".keep:not([hidden])  section", ".links-page section"].join(",");
+// The stripes, the floors and the running light all step twenty times a
+// second. Started from the same moment they step together, so the screen is
+// drawn once for all of them.
+const inStep = (main) => {
+  for (const a of main.getAnimations({ subtree: true }))
+    if (a.animationName?.endsWith("-run")) a.startTime = 0;
+};
 export function usePower(ref, on, what) {
   useEffect(() => {
     const main = ref.current;
@@ -154,6 +159,7 @@ export function usePower(ref, on, what) {
       heldAt = 0;
     const look = () => {
       frame = 0;
+      let moved = false;
       const cards = [...main.querySelectorAll(CARDS)],
         room = document.documentElement.scrollHeight - innerHeight,
         boxes = cards.map((el) => el.getBoundingClientRect()),
@@ -167,12 +173,14 @@ export function usePower(ref, on, what) {
         // A page that hardly scrolls has nothing to choose between.
         const lit = room < 120 || (held ? el === held : off[i] === near);
         if (lit === el.hasAttribute("data-lit")) return;
+        moved = true;
         el.toggleAttribute("data-lit", lit);
         const strip = el.previousElementSibling;
         if (strip?.className === "hazard")
           strip.toggleAttribute("data-lit", lit);
       });
       main.toggleAttribute("data-power", cards.length > 1);
+      if (moved) inStep(main);
     };
     const soon = () => (frame ||= requestAnimationFrame(look)),
       touch = (e) => {

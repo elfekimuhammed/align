@@ -83,7 +83,7 @@ try {
   await click("Mood Skip");
   // One at a time: starts at the first vital still open, moves on by itself,
   // and what was given stays if you stop halfway.
-  await click("Rate the vitals one at a time");
+  await click("Rate your day");
   const evening = page.getByRole("dialog", { name: "Evening check-in" });
   await evening.getByRole("group", { name: "Rate Drive" }).waitFor();
   await evening.getByRole("button", { name: "Drive 4" }).click();
@@ -140,7 +140,7 @@ try {
   await click("Save commitment");
   await click("Today");
   await click("Done: Exercise");
-  await page.getByText("1 of 4 this week").waitFor();
+  await page.getByLabel("1 of 4 this week").waitFor();
   await click("Done: Morning routine");
   assert.equal(
     await page.getByLabel("Undo Morning routine").getAttribute("aria-pressed"),
@@ -168,7 +168,7 @@ try {
   await click("Today");
   // Exercise stays among commitments and is a habit in the stack too:
   // ticking it in one place ticks the other.
-  await page.getByText("0 of 4 this week").waitFor();
+  await page.getByLabel("0 of 4 this week").waitFor();
   await page.locator(".commit h3", { hasText: "Exercise" }).waitFor();
   await click("Open Morning routine");
   await page.locator(".check", { hasText: "Exercise" }).click();
