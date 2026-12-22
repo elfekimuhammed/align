@@ -145,13 +145,13 @@ public class Widgets {
         rv.setOnClickPendingIntent(id(c, btn), tap(c, code("item", iid, 0), "item", iid, null, 0));
     }
 
-    static void bindRate(Context c, RemoteViews rv, String prefix, JSONObject m, JSONObject s) {
+    static void bindRate(Context c, RemoteViews rv, String prefix, JSONObject m, JSONObject s, String plain, String lit) {
         String mid = m.optString("id");
         int picked = m.optInt("v");
         for (int v = 1; v <= 5; v++) {
             int b = id(c, prefix + v);
             rv.setOnClickPendingIntent(b, tap(c, code("rate", mid, v), "rate", mid, null, v));
-            rv.setInt(b, "setBackgroundResource", v == picked ? skin(c, s, "widget_pick") : res(c, "drawable", "widget_ghost"));
+            rv.setInt(b, "setBackgroundResource", v == picked ? skin(c, s, lit) : res(c, "drawable", plain));
             rv.setTextColor(b, v == picked ? DARK : INK);
         }
     }
@@ -412,13 +412,6 @@ public class Widgets {
         for (Object o : spans) b.setSpan(o, at, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    static String sub(JSONObject item) {
-        String t = item.has("per") ? item.optInt("count") + " of " + item.optInt("per") + " this week"
-            : "s".equals(item.optString("k")) ? "stack" : "today";
-        int m = item.optInt("mins");
-        return m > 0 ? t + " \u00b7 " + AlignWidget.duration(m) : t;
-    }
-
     static String num(double v) {
         return String.format(java.util.Locale.US, "%.2f", v);
     }
@@ -449,25 +442,32 @@ public class Widgets {
         String name = s.optString("name"), hello = hour < 12 ? "Morning" : hour < 17 ? "Afternoon" : "Evening";
         int beside = hello.length() + name.length() + (name.isEmpty() ? 1 : 3);
         boolean own = !name.isEmpty() && beside * 0.56f * k * 19 > beam;
-        int h = size[1], line = Math.round(14 * k), head = Math.round((h < 400 ? 80 : 108) + (own ? 62 : 36) * k), room = h - 16 - head;
+        int h = size[1], head = Math.round((h < 400 ? 80 : 108) + (own ? 62 : 36) * k), room = h - 16 - head;
         boolean all = vitals > 0 && done == vitals;
-        int need = all ? 14 + line : 104 + line;
-        boolean rate = !empty && vitals > 0 && room >= need;
+        int need = 108;
+        // Once everything is rated the space goes to what is still open.
+        boolean rate = !empty && vitals > 0 && !all && room >= need;
         if (rate) room -= need;
         need = Math.round(32 + 32 * k);
         boolean asks = !empty && q != null && room >= need;
         if (asks) room -= need;
-        need = 18 + line + Math.max(44, Math.round(39 * k));
+        need = 60;
         boolean next = !empty && room >= need;
         if (next) room -= need;
-        need = 57 + line;
+        need = 60;
         boolean stack = !empty && steps != null && steps.length() > 0 && room >= need;
         if (stack) room -= need;
         need = Math.round(8 + 31 * k);
         boolean weeks = !empty && anyTenet && h >= 430 && room >= need;
         if (weeks) room -= need;
         int more = 0;
-        while (next && more < 4 && room >= 43 && firstOpen(s, more + 1) != null) { more++; room -= 43; }
+        while (next && more < 4 && room >= 50) {
+            JSONObject o = firstOpen(s, more + 1);
+            // The stack whose habits are below needs no row of its own.
+            if (o == null || (stack && "s".equals(o.optString("k")))) break;
+            more++;
+            room -= 50;
+        }
 
         // ---- the poster
         int tall = head + Math.max(0, room);
@@ -505,6 +505,7 @@ public class Widgets {
             rv.setTextViewText(id(c, "b_week"), Double.isNaN(week) ? "\u2014" : num(week));
             rv.setTextViewText(id(c, "b_delta"), Double.isNaN(delta) || Math.abs(delta) < 0.005 ? ""
                 : (delta > 0 ? "\u25b2" : "\u25bc") + num(Math.abs(delta)));
+            // The score sits in the very centre; a change goes under it.
             rv.setTextColor(id(c, "b_delta"), !Double.isNaN(delta) && delta < 0 ? BAD : GOOD);
         }
 
@@ -524,26 +525,19 @@ public class Widgets {
         }
 
         // ---- a vital to rate, with arrows to the others
-        rv.setViewVisibility(id(c, "b_rate"), rate && !all ? View.VISIBLE : View.GONE);
-        rv.setViewVisibility(id(c, "b_rated"), rate && all ? View.VISIBLE : View.GONE);
-        if (rate && all) {
-            double sum = 0;
-            for (int i = 0; i < vitals; i++) sum += rates.optJSONObject(i).optInt("v");
-            rv.setTextViewText(id(c, "b_ra"), "ALL " + vitals + " RATED \u2713");
-            rv.setTextViewText(id(c, "b_rb"), "TODAY " + String.format(java.util.Locale.US, "%.1f", sum / vitals));
-        } else if (rate) {
-            rv.setTextViewText(id(c, "b_qn"), done + " OF " + vitals + " RATED");
+        rv.setViewVisibility(id(c, "b_rate"), rate ? View.VISIBLE : View.GONE);
+        if (rate) {
             rv.setTextViewText(id(c, "b_q"), vital.optString("name"));
             rv.setOnClickPendingIntent(id(c, "b_prev"), tap(c, code("nav", "", -1), "nav", "", null, -1));
             rv.setOnClickPendingIntent(id(c, "b_fwd"), tap(c, code("nav", "", 1), "nav", "", null, 1));
-            bindRate(c, rv, "b_v", vital, s);
+            bindRate(c, rv, "b_v", vital, s, "board_btn", "board_pick");
         }
 
         // ---- a question from an ask-first link
         rv.setViewVisibility(id(c, "b_ask"), asks ? View.VISIBLE : View.GONE);
         if (asks) {
             bg(c, rv, "b_ask", s, "widget_ask");
-            bg(c, rv, "b_ay", s, "widget_chip_now");
+            bg(c, rv, "b_ay", s, "board_main");
             rv.setTextColor(id(c, "b_aw"), p[1]);
             rv.setTextViewText(id(c, "b_aw"), q.optString("why").toUpperCase());
             rv.setTextViewText(id(c, "b_an"), q.optString("name") + " \u2014 done?");
@@ -553,29 +547,12 @@ public class Widgets {
         // ---- next up, and more open items
         rv.setViewVisibility(id(c, "b_next"), next ? View.VISIBLE : View.GONE);
         if (next) {
-            JSONObject plan = s.optJSONObject("plan");
-            int left = plan == null ? 0 : plan.optInt("left");
-            String start = plan == null || s.has("stale") ? "" : plan.optString("startBy");
-            String plans = left == 0 ? "" : (AlignWidget.duration(left).replace(" min", "m").replace(" h", "h")
-                + (start.isEmpty() ? " left" : " \u00b7 by " + start)).toUpperCase();
-            rv.setTextViewText(id(c, "b_plan"), plans);
-            fit(rv, id(c, "b_plan"), plans.length(), size[0] - 84 - 52 * k, 0.72f * k, 10, 7);
             rv.setViewVisibility(id(c, "b_nd"), nx == null ? View.GONE : View.VISIBLE);
-            rv.setViewVisibility(id(c, "b_ns"), nx == null ? View.GONE : View.VISIBLE);
             if (nx == null)
                 rv.setTextViewText(id(c, "b_nn"), count(s, "items") == 0 ? "Nothing due" : "All done \u2713");
             else {
                 rv.setTextViewText(id(c, "b_nn"), nx.optString("name"));
-                SpannableStringBuilder what = new SpannableStringBuilder(sub(nx).toUpperCase());
-                // A weekly quota as a row of dots too, lit for the times done.
-                int per = nx.optInt("per");
-                if (per > 0 && per <= 7) {
-                    what.append("  ");
-                    for (int i = 0; i < per; i++)
-                        span(what, "\u25cf", new ForegroundColorSpan(i < nx.optInt("count") ? p[0] : 0x33FFFFFF));
-                }
-                rv.setTextViewText(id(c, "b_ns"), what);
-                bg(c, rv, "b_nd", s, "widget_chip_now");
+                bg(c, rv, "b_nd", s, "board_main");
                 bindItem(c, rv, "b_nd", nx);
             }
         }
@@ -584,9 +561,6 @@ public class Widgets {
             rv.setViewVisibility(id(c, "b_o" + i), o == null ? View.GONE : View.VISIBLE);
             if (o == null) continue;
             rv.setTextViewText(id(c, "b_on" + i), o.optString("name"));
-            int m = o.optInt("mins");
-            rv.setTextViewText(id(c, "b_os" + i), o.has("per") ? o.optInt("count") + "/" + o.optInt("per")
-                : m > 0 ? m + "M" : "");
             bindItem(c, rv, "b_ob" + i, o);
         }
 
@@ -594,16 +568,9 @@ public class Widgets {
         // one, the four around the habit you are at.
         rv.setViewVisibility(id(c, "b_stack"), stack ? View.VISIBLE : View.GONE);
         if (stack) {
-            int n = steps.length(), ticked = 0, mins = 0, now = -1;
-            for (int i = 0; i < n; i++) {
-                JSONObject x = steps.optJSONObject(i);
-                if (x.optBoolean("done")) ticked++;
-                else if (now < 0) now = i;
-                mins += x.optInt("mins");
-            }
+            int n = steps.length(), now = -1;
+            for (int i = n - 1; i >= 0; i--) if (!steps.optJSONObject(i).optBoolean("done")) now = i;
             int from = Math.max(0, Math.min(now < 0 ? 0 : now - 1, n - 4));
-            rv.setTextViewText(id(c, "b_sn"), st.optString("name").toUpperCase());
-            rv.setTextViewText(id(c, "b_sm"), ticked + " OF " + n + (mins > 0 ? " \u00b7 " + mins + "M" : ""));
             for (int i = 0; i < 4; i++) {
                 int cid = id(c, "b_c" + i);
                 JSONObject x = from + i < n ? steps.optJSONObject(from + i) : null;
@@ -612,11 +579,11 @@ public class Widgets {
                 boolean on = x.optBoolean("done");
                 String says = (on ? "\u2713" : "") + x.optString("name");
                 rv.setTextViewText(cid, says);
-                fit(rv, cid, says.length() + (on ? 0.6f : 0), (size[0] - 54) / Math.min(4, n) - 9, 0.65f * k, 12, 7);
+                fit(rv, cid, says.length() + (on ? 0.6f : 0), (size[0] - 54) / Math.min(4, n) - 9, 0.6f * k, 12, 7);
                 rv.setTextColor(cid, INK);
-                if (on) bg(c, rv, "b_c" + i, s, "widget_chip_on");
-                else if (from + i == now) bg(c, rv, "b_c" + i, s, "widget_chip_now");
-                else rv.setInt(cid, "setBackgroundResource", res(c, "drawable", "widget_chip"));
+                if (on) bg(c, rv, "b_c" + i, s, "board_on");
+                else if (from + i == now) bg(c, rv, "b_c" + i, s, "board_main");
+                else rv.setInt(cid, "setBackgroundResource", res(c, "drawable", "board_btn"));
                 String xid = x.optString("id"), sid = st.optString("id");
                 rv.setOnClickPendingIntent(cid, tap(c, code("step", xid, 0), "step", xid, sid, 0));
             }
@@ -711,7 +678,7 @@ public class Widgets {
         rv.setImageViewBitmap(id(c, "r_dots"), dots(c, rates, at, p[0]));
         rv.setOnClickPendingIntent(id(c, "r_prev"), tap(c, code("nav", "", -1), "nav", "", null, -1));
         rv.setOnClickPendingIntent(id(c, "r_next"), tap(c, code("nav", "", 1), "nav", "", null, 1));
-        bindRate(c, rv, "r_v", m, s);
+        bindRate(c, rv, "r_v", m, s, "widget_ghost", "widget_pick");
         return rv;
     }
 
