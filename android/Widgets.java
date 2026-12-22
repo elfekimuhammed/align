@@ -363,9 +363,11 @@ public class Widgets {
     }
 
     static void card(Context c, RemoteViews rv, JSONObject s) {
-        rv.setInt(id(c, "root"), "setBackgroundResource", skin(c, s, "widget_bg"));
-        // Every widget but the two with a poster gets a dim light of its own behind it.
         int layout = rv.getLayoutId();
+        // The board has the most on it, so its ground is plain.
+        rv.setInt(id(c, "root"), "setBackgroundResource",
+            layout == res(c, "layout", "align_board") ? res(c, "drawable", "widget_plain") : skin(c, s, "widget_bg"));
+        // Every widget but the two with a poster gets a dim light of its own behind it.
         if (layout != res(c, "layout", "align_affirm") && layout != res(c, "layout", "align_board"))
             rv.setImageViewBitmap(id(c, "glow"),
                 light(colours(s), s.optString("day").hashCode() * 131L + layout, 480, 360, false));
@@ -376,7 +378,7 @@ public class Widgets {
     }
 
     // One ring per tenet, outside in, swept to the week's mean out of 5.
-    static Bitmap rings(Context c, JSONObject s, int dp, float stroke, float gap) {
+    static Bitmap rings(Context c, JSONObject s, int dp, float stroke, float gap, boolean soft) {
         int px = Math.min(720, Math.round(dp * c.getResources().getDisplayMetrics().density));
         Bitmap b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
@@ -397,8 +399,8 @@ public class Widgets {
             double m = t == null ? Double.NaN : t.optDouble("mean", Double.NaN);
             if (Double.isNaN(m) || m <= 0) continue;
             int col = color(t.optString("color"), ACC);
-            p.setColor(col);
-            p.setShadowLayer(glow, 0, 0, (col & 0x00FFFFFF) | 0x99000000);
+            p.setColor(soft ? withAlpha(col, 0xB8) : col);
+            if (!soft) p.setShadowLayer(glow, 0, 0, (col & 0x00FFFFFF) | 0x99000000);
             cv.drawArc(o, -90, (float) (360 * Math.min(5, m) / 5), false, p);
         }
         return b;
@@ -476,7 +478,6 @@ public class Widgets {
             + d.getDayOfMonth() + " " + d.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault());
         rv.setTextViewText(id(c, "b_date"), ("ALIGN // " + date).toUpperCase());
         fit(rv, id(c, "b_date"), 9 + date.length(), beam, 0.72f * k, 10, 7);
-        fit(rv, id(c, "b_read"), 13, beam, 0.76f * k, 11, 8);
         // "Evening, V." with the name in the palette's first colour, set in
         // italic serif; under the greeting when they don't fit side by side.
         SpannableStringBuilder greet = new SpannableStringBuilder(hello);
@@ -489,29 +490,25 @@ public class Widgets {
         fit(rv, id(c, "b_greet"), own ? Math.max(hello.length() + 1, name.length() + 1) : beside, beam, 0.56f * k, 25, 14);
         rv.setTextViewText(id(c, "b_greet"), greet);
         rv.setTextViewText(id(c, "b_tenet"), t == null ? "" : t.optString("text"));
-        // A long line gets the room of the one under it on a short poster.
         boolean longer = t != null && t.optString("text").length() * k > (size[0] - 158) / 6.4f;
         rv.setInt(id(c, "b_tenet"), "setMaxLines", longer ? 2 : 1);
         rv.setViewVisibility(id(c, "b_tenet"), t == null || tall < (own ? 134 : 90) * k ? View.GONE : View.VISIBLE);
-        rv.setViewVisibility(id(c, "b_read"), tall >= ((longer ? 175 : 125) + (own ? 26 : 0)) * (0.5f + k / 2) ? View.VISIBLE : View.GONE);
-        rv.setTextColor(id(c, "b_read"), p[0]);
         rv.setViewVisibility(id(c, "b_score"), anyTenet ? View.VISIBLE : View.GONE);
         PendingIntent open = open(c);
         if (open != null) rv.setOnClickPendingIntent(id(c, "b_score"), open);
         if (anyTenet) {
-            rv.setImageViewBitmap(id(c, "b_ring"), rings(c, s, 112, 0.045f, 0.022f));
+            rv.setImageViewBitmap(id(c, "b_ring"), rings(c, s, 112, 0.034f, 0.03f, true));
             double week = sc.optDouble("week", Double.NaN), delta = sc.optDouble("delta", Double.NaN);
             // Sized to the ring, whatever the phone's text size.
             rv.setTextViewTextSize(id(c, "b_week"), android.util.TypedValue.COMPLEX_UNIT_DIP, 17);
             rv.setTextViewTextSize(id(c, "b_delta"), android.util.TypedValue.COMPLEX_UNIT_DIP, 10);
             rv.setTextViewText(id(c, "b_week"), Double.isNaN(week) ? "\u2014" : num(week));
-            rv.setTextViewText(id(c, "b_delta"), Double.isNaN(delta) ? "" : (delta >= 0 ? "\u25b2" : "\u25bc") + num(Math.abs(delta)));
+            rv.setTextViewText(id(c, "b_delta"), Double.isNaN(delta) || Math.abs(delta) < 0.005 ? ""
+                : (delta > 0 ? "\u25b2" : "\u25bc") + num(Math.abs(delta)));
             rv.setTextColor(id(c, "b_delta"), !Double.isNaN(delta) && delta < 0 ? BAD : GOOD);
         }
 
         rv.setViewVisibility(id(c, "b_empty"), empty ? View.VISIBLE : View.GONE);
-        Bitmap slashes = slashes(c, p[0]);
-        for (int i = 0; i < 4; i++) rv.setImageViewBitmap(id(c, "b_hz" + i), slashes);
 
         // ---- each tenet's week
         rv.setViewVisibility(id(c, "b_tenets"), weeks ? View.VISIBLE : View.GONE);
@@ -520,7 +517,7 @@ public class Widgets {
             rv.setViewVisibility(id(c, "b_t" + i), x == null ? View.GONE : View.VISIBLE);
             if (x == null) continue;
             double m = x.optDouble("mean", Double.NaN);
-            rv.setTextColor(id(c, "b_tv" + i), color(x.optString("color"), p[0]));
+            rv.setTextColor(id(c, "b_tv" + i), withAlpha(color(x.optString("color"), p[0]), 0xD0));
             rv.setTextViewText(id(c, "b_tv" + i), Double.isNaN(m) ? "\u2014" : String.format(java.util.Locale.US, "%.1f", m));
             rv.setTextViewText(id(c, "b_tn" + i), x.optString("name").toUpperCase());
             fit(rv, id(c, "b_tn" + i), x.optString("name").length(), (size[0] - 36) / Math.min(4, ts.length()) - 5, 0.63f * k, 9, 6.5f);
@@ -536,7 +533,6 @@ public class Widgets {
             rv.setTextViewText(id(c, "b_rb"), "TODAY " + String.format(java.util.Locale.US, "%.1f", sum / vitals));
         } else if (rate) {
             rv.setTextViewText(id(c, "b_qn"), done + " OF " + vitals + " RATED");
-            rv.setImageViewBitmap(id(c, "b_dots"), dots(c, rates, at, p[0]));
             rv.setTextViewText(id(c, "b_q"), vital.optString("name"));
             rv.setOnClickPendingIntent(id(c, "b_prev"), tap(c, code("nav", "", -1), "nav", "", null, -1));
             rv.setOnClickPendingIntent(id(c, "b_fwd"), tap(c, code("nav", "", 1), "nav", "", null, 1));
@@ -547,7 +543,7 @@ public class Widgets {
         rv.setViewVisibility(id(c, "b_ask"), asks ? View.VISIBLE : View.GONE);
         if (asks) {
             bg(c, rv, "b_ask", s, "widget_ask");
-            bg(c, rv, "b_ay", s, "widget_btn");
+            bg(c, rv, "b_ay", s, "widget_chip_now");
             rv.setTextColor(id(c, "b_aw"), p[1]);
             rv.setTextViewText(id(c, "b_aw"), q.optString("why").toUpperCase());
             rv.setTextViewText(id(c, "b_an"), q.optString("name") + " \u2014 done?");
@@ -579,7 +575,7 @@ public class Widgets {
                         span(what, "\u25cf", new ForegroundColorSpan(i < nx.optInt("count") ? p[0] : 0x33FFFFFF));
                 }
                 rv.setTextViewText(id(c, "b_ns"), what);
-                bg(c, rv, "b_nd", s, "widget_btn");
+                bg(c, rv, "b_nd", s, "widget_chip_now");
                 bindItem(c, rv, "b_nd", nx);
             }
         }
@@ -634,45 +630,16 @@ public class Widgets {
             Math.max(min, Math.min(max, dp / (each * Math.max(1, letters)))));
     }
 
-    // Hazard slashes before a section's name, as between the app's cards.
-    static Bitmap slashes(Context c, int col) {
-        float d = c.getResources().getDisplayMetrics().density;
-        int w = Math.round(30 * d), h = Math.round(9 * d);
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        for (int i = 0; i < 4; i++) {
-            float x = i * 7 * d;
-            Path a = new Path();
-            a.moveTo(x + 4.5f * d, 0);
-            a.lineTo(x + 8 * d, 0);
-            a.lineTo(x + 3.5f * d, h);
-            a.lineTo(x, h);
-            a.close();
-            p.setColor(withAlpha(col, 255 - i * 55));
-            cv.drawPath(a, p);
-        }
-        return b;
-    }
-
-    // The board's poster: the day's light, cut off below along a neon line
-    // that steps up at a slant, like the cards in the app.
+    // The board's poster: the day's light turned well down, over one thin
+    // line that steps up at a slant, like the cards in the app.
     static Bitmap heroArt(int[] cols, int[] pal, long seed, int wdp, int hdp) {
         int w = 640, h = Math.max(160, Math.min(900, Math.round(640f * hdp / Math.max(1, wdp))));
-        Bitmap b = light(cols, seed, w, h, true);
+        Bitmap b = light(cols, seed, w, h, false);
         Canvas cv = new Canvas(b);
-        float step = 26, x0 = w * 0.56f, low = h - 3, high = low - step;
-        Path under = new Path();
-        under.moveTo(0, low);
-        under.lineTo(x0, low);
-        under.lineTo(x0 + step, high);
-        under.lineTo(w, high);
-        under.lineTo(w, h);
-        under.lineTo(0, h);
-        under.close();
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
-        cv.drawPath(under, p);
+        p.setShader(new LinearGradient(0, 0, 0, h, 0x00080B13, 0xFF080B13, Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, w, h, p);
+        float step = 26, x0 = w * 0.56f, low = h - 3, high = low - step;
         Path edge = new Path();
         edge.moveTo(0, low);
         edge.lineTo(x0, low);
@@ -680,26 +647,9 @@ public class Widgets {
         edge.lineTo(w, high);
         p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.STROKE);
-        p.setShader(new LinearGradient(0, 0, w, 0, new int[] {pal[0], pal[1], withAlpha(pal[2], 0x66)}, null, Shader.TileMode.CLAMP));
-        p.setStrokeWidth(7);
-        p.setMaskFilter(new BlurMaskFilter(7, BlurMaskFilter.Blur.NORMAL));
+        p.setStrokeWidth(2);
+        p.setShader(new LinearGradient(0, 0, w, 0, withAlpha(pal[0], 0x80), withAlpha(pal[1], 0x1A), Shader.TileMode.CLAMP));
         cv.drawPath(edge, p);
-        p.setMaskFilter(null);
-        p.setStrokeWidth(2.4f);
-        cv.drawPath(edge, p);
-        // Slashes hang in the step.
-        p.setStyle(Paint.Style.FILL);
-        for (int i = 0; i < 9; i++) {
-            float x = x0 + step + 14 + i * 14;
-            Path a = new Path();
-            a.moveTo(x + 12, high + 9);
-            a.lineTo(x + 18, high + 9);
-            a.lineTo(x + 6, low);
-            a.lineTo(x, low);
-            a.close();
-            p.setAlpha(230 - i * 24);
-            cv.drawPath(a, p);
-        }
         return b;
     }
 
@@ -732,7 +682,7 @@ public class Widgets {
         rv.setTextViewText(id(c, "s_num"), Double.isNaN(week) ? "\u2014" : num(week));
         rv.setTextViewText(id(c, "s_delta"), Double.isNaN(delta) ? "" : (delta >= 0 ? "\u25b2 " : "\u25bc ") + num(Math.abs(delta)));
         rv.setTextColor(id(c, "s_delta"), !Double.isNaN(delta) && delta < 0 ? BAD : GOOD);
-        rv.setImageViewBitmap(id(c, "s_ring"), rings(c, s, 200, 0.04f, 0.018f));
+        rv.setImageViewBitmap(id(c, "s_ring"), rings(c, s, 200, 0.04f, 0.018f, false));
         return rv;
     }
 
